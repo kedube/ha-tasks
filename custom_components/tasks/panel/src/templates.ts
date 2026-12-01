@@ -67,7 +67,7 @@ export const TASK_TEMPLATES: TaskTemplate[] = [
     t('plumbing', 'Check for plumbing leaks', 'Inspect under sinks, around toilets, and exposed pipes for moisture.', 3, 'months', 'mdi:pipe-leak'),
     t('plumbing', 'Clean shower heads', 'Descale shower heads with vinegar to restore spray pattern.', 6, 'months', 'mdi:shower-head'),
     t('plumbing', 'Inspect washing machine hoses', 'Check supply hoses for bulges or leaks; replace every 5 years.', 6, 'months', 'mdi:washing-machine'),
-    t('plumbing', 'Clean garbage disposal', 'Freshen the disposal with ice, citrus peel, and a rinse.', 1, 'months', 'mdi:sink'),
+    t('plumbing', 'Clean garbage disposal', 'Freshen the disposal with ice, citrus peel, and a rinse.', 1, 'months', 'mdi:countertop'),
     t('plumbing', 'Snake slow drains', 'Clear hair and buildup from bathroom drains before they clog.', 6, 'months', 'mdi:pipe-wrench'),
     t('plumbing', 'Inspect toilet internals', 'Check flapper, fill valve, and for silent leaks with a dye test.', 1, 'years', 'mdi:toilet'),
     t('plumbing', 'Service water softener', 'Check salt level and clean the brine tank.', 1, 'months', 'mdi:water-opacity'),

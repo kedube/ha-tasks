@@ -17,13 +17,15 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from . import const
 from .datetime_utils import parse_local_datetime
+from .permissions import async_require_entity_control, task_entity_id
 from .triggers import get_trigger
 
 if TYPE_CHECKING:
@@ -47,6 +49,19 @@ SEND_TIMEOUT = 30
 # which the panel accepts as a custom value) rejects the payload's "data" key
 # with vol.Invalid.
 _SEND_ERRORS = (HomeAssistantError, vol.Invalid, TimeoutError)
+
+# Notification text, translated through the "exceptions" category of
+# translations/<language>.json (the backend translation category that accepts
+# free-form messages). The English here is the fallback for a missing key.
+_STRINGS = {
+    "notification_due": "{title} is due.",
+    "notification_due_soon": "{title} is due in {days} day(s).",
+    "notification_overdue": "{title} is overdue.",
+    "notification_manual": "{title} notification sent.",
+    "notification_action_complete": "Mark complete",
+    "notification_action_snooze": "Snooze",
+    "notification_action_open": "Open",
+}
 
 _ACTION_PREFIXES = (
     f"{const.NOTIFICATION_ACTION_COMPLETE}::",
@@ -201,6 +216,7 @@ class NotificationManager:
             return False
 
         domain, service = resolve_notify_service(task.notification_target)
+        strings = await self._async_strings()
         try:
             async with asyncio.timeout(SEND_TIMEOUT):
                 await self.hass.services.async_call(
@@ -208,8 +224,10 @@ class NotificationManager:
                     service,
                     {
                         "title": task.title,
-                        "message": self._build_message(task, kind, days_until_due),
-                        "data": self._build_payload(task),
+                        "message": self._build_message(
+                            strings, task, kind, days_until_due
+                        ),
+                        "data": self._build_payload(strings, task),
                     },
                     blocking=True,
                 )
@@ -305,22 +323,41 @@ class NotificationManager:
                 err,
             )
 
-    @callback
-    def _handle_mobile_action(self, event: Event) -> None:
+    async def _handle_mobile_action(self, event: Event) -> None:
         """Handle complete/snooze actions from mobile app notifications."""
-        # Never awaits, so a callback: as an async handler, every action event
-        # from any integration spawned a task just to be ignored.
+        # Only this integration's actions get here (event_filter), so being
+        # async costs nothing for other integrations' action events.
         action: str = event.data["action"]  # str with our prefix (event_filter)
         complete_prefix, snooze_prefix = _ACTION_PREFIXES
+        complete = action.startswith(complete_prefix)
+        task_id = action.removeprefix(complete_prefix if complete else snooze_prefix)
+        if task_id not in self._store.tasks:
+            return
 
-        if action.startswith(complete_prefix):
-            task_id = action.removeprefix(complete_prefix)
-            if task_id in self._store.tasks:
-                self._store.update_last_performed(task_id)
-        elif action.startswith(snooze_prefix):
-            task_id = action.removeprefix(snooze_prefix)
-            if task_id in self._store.tasks:
-                self.snooze_task(task_id, const.DEFAULT_SNOOZE_DAYS)
+        # The companion app fires the event as the user of the device that
+        # tapped the button — the same rule as every other way of acting on
+        # a task applies: control permission on its entity (a read-only
+        # user's phone can receive a notification, not act on it).
+        try:
+            await async_require_entity_control(
+                self.hass,
+                event.context,
+                task_entity_id(self.hass, task_id),
+            )
+        except Unauthorized:
+            _LOGGER.warning(
+                "Ignoring notification action on task %s from a user without "
+                "permission to control it",
+                task_id,
+            )
+            return
+        # Re-check: the permission lookup awaited, so the task may be gone.
+        if task_id not in self._store.tasks:
+            return
+        if complete:
+            self._store.update_last_performed(task_id)
+        else:
+            self.snooze_task(task_id, const.DEFAULT_SNOOZE_DAYS)
 
     def _notification_kind(self, task: Task) -> tuple[str | None, int | None]:
         """
@@ -365,33 +402,57 @@ class NotificationManager:
             return False
         return dt_util.start_of_local_day() < snooze_until
 
-    @staticmethod
-    def _build_message(task: Task, kind: str | None, days_until_due: int | None) -> str:
-        """Build the notification body for a task and notification kind."""
-        if kind == "due_soon":
-            return f"{task.title} is due in {days_until_due} day(s)."
-        if kind == "overdue":
-            return f"{task.title} is overdue."
-        if kind == "manual":
-            return f"{task.title} notification sent."
-        return f"{task.title} is due."
+    async def _async_strings(self) -> dict[str, str]:
+        """Return the notification strings in Home Assistant's language."""
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "exceptions", [const.DOMAIN]
+        )
+        prefix = f"component.{const.DOMAIN}.exceptions."
+        return {
+            key: translations.get(f"{prefix}{key}.message") or default
+            for key, default in _STRINGS.items()
+        }
 
     @staticmethod
-    def _build_payload(task: Task) -> dict[str, Any]:
+    def _build_message(
+        strings: dict[str, str],
+        task: Task,
+        kind: str | None,
+        days_until_due: int | None,
+    ) -> str:
+        """Build the notification body for a task and notification kind."""
+        key = {
+            "due_soon": "notification_due_soon",
+            "overdue": "notification_overdue",
+            "manual": "notification_manual",
+        }.get(kind or "", "notification_due")
+        # Plain replacement, not str.format: a title may contain braces.
+        return (
+            strings[key]
+            .replace("{days}", str(days_until_due))
+            .replace("{title}", task.title)
+        )
+
+    @staticmethod
+    def _build_payload(strings: dict[str, str], task: Task) -> dict[str, Any]:
         """Build the mobile notification action payload."""
         actions: list[dict[str, str]] = [
             {
                 "action": f"{const.NOTIFICATION_ACTION_COMPLETE}::{task.id}",
-                "title": "Mark complete",
+                "title": strings["notification_action_complete"],
             },
             {
                 "action": f"{const.NOTIFICATION_ACTION_SNOOZE}::{task.id}",
-                "title": "Snooze",
+                "title": strings["notification_action_snooze"],
             },
         ]
         if task.notification_url:
             actions.append(
-                {"action": "URI", "title": "Open", "uri": task.notification_url}
+                {
+                    "action": "URI",
+                    "title": strings["notification_action_open"],
+                    "uri": task.notification_url,
+                }
             )
 
         return {

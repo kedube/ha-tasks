@@ -2,7 +2,6 @@
     "common": {
         "loading": "Carregando...",
         "none": "Nenhum",
-        "no_tasks": "Nenhuma tarefa encontrada.",
         "ungrouped": "Sem grupo",
         "cancel": "Cancelar",
         "invalid_date": "Data inválida."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" adicionada.",
-            "admin_only": "Somente administradores podem adicionar tarefas."
+            "admin_only": "Somente administradores podem adicionar tarefas.",
+            "default_title": "Adicionar tarefa",
+            "editor_title": "Título (deixe vazio para não exibir título)",
+            "card_name": "Tasks: Adicionar tarefa",
+            "card_description": "Crie tarefas a partir de um painel com o formulário completo do painel Tasks, incluindo tipos de gatilho, grupos e campos opcionais"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Próximo vencimento",
                 "actions": {
                     "edit": "Editar",
-                    "move": "Mover para grupo",
-                    "remove": "Remover"
+                    "move": "Mover para grupo"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" marcada como concluída. O próximo vencimento foi recalculado.",
@@ -146,7 +148,6 @@
                     "remove_error": "Falha ao remover a tarefa. Veja o console para detalhes."
                 },
                 "filter": {
-                    "search": "Pesquisar tarefas...",
                     "templates": "Explorar modelos",
                     "export": "Exportar CSV",
                     "clear": "Limpar filtros"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Cancelar",
                     "move": "Mover"
+                },
+                "alerts": {
+                    "error": "Falha ao mover a tarefa. Veja o console para detalhes."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Pesquisar modelos...",
                 "import_csv": "Importar de CSV",
                 "choose_csv": "Escolher arquivo CSV",
-                "csv_hint": "Colunas: title (obrigatória), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id",
+                "csv_hint": "Colunas: title (obrigatória), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Nenhuma linha importável encontrada no arquivo.",
                 "no_matches": "Nenhum modelo corresponde à sua pesquisa.",
                 "import_count": "{count, plural, one {Importar 1 tarefa} other {Importar # tarefas}}",
@@ -317,6 +321,21 @@
                     "interval": "Intervalo",
                     "last_performed": "Última execução",
                     "group": "Grupo"
+                },
+                "csv_errors": {
+                    "empty_file": "O arquivo está vazio.",
+                    "no_title_header": "A linha de cabeçalho deve incluir uma coluna \"title\".",
+                    "missing_title": "Linha {line}: título ausente.",
+                    "invalid_trigger_type": "Linha {line}: trigger_type \"{value}\" inválido (use time, date, count ou runtime).",
+                    "invalid_interval_value": "Linha {line}: interval_value \"{value}\" inválido.",
+                    "invalid_interval_type": "Linha {line}: interval_type \"{value}\" inválido.",
+                    "invalid_last_performed": "Linha {line}: last_performed deve ser uma data válida no formato AAAA-MM-DD.",
+                    "invalid_anchor_date": "Linha {line}: uma tarefa de data fixa precisa de anchor_date como uma data válida no formato AAAA-MM-DD.",
+                    "invalid_active_months": "Linha {line}: active_months devem ser números de mês de 1 a 12.",
+                    "invalid_count_entity": "Linha {line}: uma tarefa por contagem precisa de count_entity_id, uma entidade liga/desliga como switch.dishwasher.",
+                    "invalid_count_threshold": "Linha {line}: count_threshold deve ser um número inteiro de pelo menos 1.",
+                    "invalid_runtime_entity": "Linha {line}: uma tarefa por tempo de uso precisa de runtime_entity_id, um sensor como sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Linha {line}: runtime_threshold deve ser um número maior que 0."
                 }
             }
         },

@@ -10,9 +10,9 @@ import { saveTask } from '../data/websockets';
 import { renderTaskField, taskFieldStyles } from './task-fields';
 import {
     basicFields,
-    computeISODate,
     descriptionField,
     emptyTaskFormData,
+    hasInvalidLastPerformed,
     lastPerformedField,
     notificationFieldList,
     optionalFieldList,
@@ -46,15 +46,14 @@ class HMTaskForm extends LitElement {
             return;
         }
 
-        const lastPerformedISO = computeISODate(this._formData.last_performed);
-        if (lastPerformedISO === null) {
+        if (hasInvalidLastPerformed(this._formData)) {
             showToast(this, localize("common.invalid_date", this.hass!.language));
             return;
         }
 
         try {
             const title = this._formData.title.trim();
-            await saveTask(this.hass!, taskFormToAddPayload(this._formData, lastPerformedISO));
+            await saveTask(this.hass!, taskFormToAddPayload(this._formData));
             this._formData = emptyTaskFormData();
             this.dispatchEvent(new CustomEvent('task-added', {
                 detail: { title },

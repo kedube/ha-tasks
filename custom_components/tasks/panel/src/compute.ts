@@ -18,6 +18,120 @@ export const parseStoredDate = (value: string): Date => {
     return new Date(year, month - 1, day);
 };
 
+/** The "YYYY-MM-DD" calendar part of a stored ISO date or datetime. */
+export const datePart = (value: string): string => value.split("T")[0];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Calendar-day number of a "YYYY-MM-DD" date: DST-proof day arithmetic. */
+const dayNumber = (value: string): number => {
+    const [year, month, day] = datePart(value).split("-").map(Number);
+    return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
+};
+
+const pad = (value: number, width = 2): string => String(value).padStart(width, "0");
+
+interface ZonedParts {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+    second: number;
+}
+
+const zonedFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** A cached wall-clock formatter for a zone; an unknown zone falls back to the browser's. */
+const zonedFormatter = (timeZone?: string): Intl.DateTimeFormat => {
+    const key = timeZone ?? "";
+    let formatter = zonedFormatters.get(key);
+    if (!formatter) {
+        const options: Intl.DateTimeFormatOptions = {
+            year: "numeric", month: "numeric", day: "numeric",
+            hour: "numeric", minute: "numeric", second: "numeric",
+            hourCycle: "h23",
+        };
+        try {
+            formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+        } catch {
+            formatter = new Intl.DateTimeFormat("en-US", options);
+        }
+        zonedFormatters.set(key, formatter);
+    }
+    return formatter;
+};
+
+const zonedParts = (instant: Date, timeZone?: string): ZonedParts => {
+    const parts: Record<string, number> = {};
+    zonedFormatter(timeZone).formatToParts(instant).forEach((part) => {
+        if (part.type !== "literal") parts[part.type] = Number(part.value);
+    });
+    return {
+        year: parts.year,
+        month: parts.month,
+        day: parts.day,
+        hour: parts.hour % 24,
+        minute: parts.minute,
+        second: parts.second,
+    };
+};
+
+/**
+ * The calendar date ("YYYY-MM-DD") of an instant in a time zone — Home
+ * Assistant's (`hass.config.time_zone`), whose local midnights the backend's
+ * due dates are. Without a zone (or with an unknown one), the browser's.
+ */
+export const calendarDateInZone = (instant: Date, timeZone?: string): string => {
+    const { year, month, day } = zonedParts(instant, timeZone);
+    return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
+};
+
+/** The instant of the next local midnight in a time zone (browser's by default). */
+export const nextMidnightInZone = (now: Date, timeZone?: string): Date => {
+    const { year, month, day } = zonedParts(now, timeZone);
+    // Tomorrow 00:00 on the zone's wall clock, written as if it were UTC;
+    // subtracting the zone's offset at that moment gives the instant. Twice,
+    // so a DST change between now and then resolves to the right offset.
+    const wall = Date.UTC(year, month - 1, day + 1);
+    const offsetAt = (instant: number): number => {
+        const p = zonedParts(new Date(instant), timeZone);
+        return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
+            - Math.floor(instant / 1000) * 1000;
+    };
+    const guess = wall - offsetAt(wall);
+    return new Date(wall - offsetAt(guess));
+};
+
+// Timers land a little after the boundary they wait for, so the refetch
+// sees the backend's new state rather than racing it.
+const REFRESH_SLACK_MS = 1000;
+// setTimeout's ceiling (about 24.8 days); the midnight refresh keeps real
+// delays far below it.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * Milliseconds until the task view next goes stale on its own: the next
+ * local midnight in the zone (day counts and "done today" roll over, dated
+ * tasks fall due), or an earlier upcoming next_due instant. The backend
+ * fires no change event when a task merely falls due, so the panel
+ * schedules its own refetch with this.
+ */
+export const msUntilNextRefresh = (tasks: Task[], now: Date, timeZone?: string): number => {
+    const nowMs = now.getTime();
+    let target = nextMidnightInZone(now, timeZone).getTime();
+    tasks.forEach((task) => {
+        if (!task.next_due) return;
+        const at = Date.parse(task.next_due);
+        if (Number.isFinite(at) && at > nowMs && at < target) target = at;
+    });
+    return Math.min(Math.max(target - nowMs, 0) + REFRESH_SLACK_MS, MAX_TIMER_MS);
+};
+
+/** "Today" for the schedule helpers: a calendar date string, or an instant read in the zone. */
+const resolveToday = (now: Date | string | undefined, timeZone?: string): string =>
+    typeof now === "string" ? datePart(now) : calendarDateInZone(now ?? new Date(), timeZone);
+
 /** Whether a task's trigger produces calendar due dates (time or date). */
 export const isDatedTrigger = (task: Task): boolean => {
     const triggerType = task.trigger_type ?? "time";
@@ -57,26 +171,28 @@ export interface TaskSchedule {
 
 /**
  * Bucket a task for the task list: overdue when the backend says it's due,
- * due_soon within the window, upcoming otherwise. `now` defaults to today's
- * local midnight and is injectable for tests.
+ * due_soon within the window, upcoming otherwise. Days are counted on
+ * calendar dates in `timeZone` (Home Assistant's — the backend's due dates
+ * are its local midnights), not the browser's. `now` is an instant or the
+ * already-resolved "YYYY-MM-DD" date; it defaults to the current moment and
+ * is injectable for tests.
  */
 export const computeTaskSchedule = (
     task: Task,
     dueSoonDays: number,
-    now?: Date,
+    now?: Date | string,
+    timeZone?: string,
 ): TaskSchedule => {
-    const today = now ? new Date(now) : new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = resolveToday(now, timeZone);
 
     let nextDue: Date | null = null;
     let daysUntilDue: number | null = null;
     if (isDatedTrigger(task) && task.next_due) {
         // Parse the calendar date, not the instant: new Date(iso) would
-        // shift the backend's local midnight through the browser TZ.
-        // Round, don't ceil: a DST transition makes the midnight-to-midnight
-        // span 23 or 25 hours, and ceil would inflate the day count by one.
+        // shift the backend's local midnight through the browser TZ. Count
+        // calendar days, so a 23- or 25-hour DST day still counts as one.
         nextDue = parseStoredDate(task.next_due);
-        daysUntilDue = Math.round((nextDue.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        daysUntilDue = dayNumber(task.next_due) - dayNumber(today);
     }
 
     let status: TaskStatus;
@@ -84,10 +200,7 @@ export const computeTaskSchedule = (
     else if (daysUntilDue !== null && daysUntilDue <= dueSoonDays) status = "due_soon";
     else status = "upcoming";
 
-    let completedToday = false;
-    if (task.last_performed) {
-        completedToday = parseStoredDate(task.last_performed).getTime() === today.getTime();
-    }
+    const completedToday = task.last_performed ? datePart(task.last_performed) === today : false;
 
     return { nextDue, daysUntilDue, status, completedToday };
 };
@@ -96,12 +209,13 @@ export const computeTaskSchedule = (
  * How far a task has moved toward its next due point, from 0 (just done) to
  * 1 (due): the elapsed share of the interval for dated tasks, the counter or
  * runtime share for count/runtime tasks. Drives the task list's progress
- * ring. `now` defaults to today's local midnight and is injectable for tests.
+ * ring. `now` and `timeZone` work as in computeTaskSchedule.
  */
 export const computeDueProgress = (
     task: Task,
     schedule: TaskSchedule,
-    now?: Date,
+    now?: Date | string,
+    timeZone?: string,
 ): number => {
     if (task.due) return 1;
     const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
@@ -109,13 +223,11 @@ export const computeDueProgress = (
         const target = task.progress_target ?? 0;
         return target > 0 ? clamp((task.progress_current ?? 0) / target) : 0;
     }
-    if (!schedule.nextDue || !task.last_performed) return 0;
-    const today = now ? new Date(now) : new Date();
-    today.setHours(0, 0, 0, 0);
-    const start = parseStoredDate(task.last_performed).getTime();
-    const span = schedule.nextDue.getTime() - start;
+    if (!schedule.nextDue || !task.next_due || !task.last_performed) return 0;
+    const start = dayNumber(task.last_performed);
+    const span = dayNumber(task.next_due) - start;
     if (span <= 0) return 1;
-    return clamp((today.getTime() - start) / span);
+    return clamp((dayNumber(resolveToday(now, timeZone)) - start) / span);
 };
 
 /** Localized "Due today" / "3 days overdue" / "5 days left" label. */
@@ -165,6 +277,26 @@ export const filterTasks = (
         }
         return true;
     });
+};
+
+/** Label ids carried by at least one task's entity. */
+export const labelIdsInUse = (tasks: Task[], registry: EntityRegistryEntry[]): Set<string> => {
+    const taskIds = new Set(tasks.map((task) => task.id));
+    const used = new Set<string>();
+    registry.forEach((entry) => {
+        if (taskIds.has(entry.unique_id)) entry.labels.forEach((id) => used.add(id));
+    });
+    return used;
+};
+
+/**
+ * Drop selected label filters that no task carries anymore (removed from
+ * its last task, or deleted) — their chips are gone, so they could only
+ * silently empty the list. Returns `selected` itself when nothing changed.
+ */
+export const pruneSelectedLabels = (selected: string[], inUse: Set<string>): string[] => {
+    const kept = selected.filter((id) => inUse.has(id));
+    return kept.length === selected.length ? selected : kept;
 };
 
 /** A task list section: the three statuses plus "completed today". */

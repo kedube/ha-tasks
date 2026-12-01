@@ -740,3 +740,202 @@ async def test_corrupt_stored_fields_are_repaired(hass, hass_storage, caplog) ->
     assert store.get("t_date")["due"] is True
     assert "Repaired stored task" in caplog.text
     assert "Error while setting up" not in caplog.text
+
+
+async def test_serialized_area_follows_entity_registry(hass, setup_entry) -> None:
+    """The panel shows the registry area, which entity settings can change."""
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers import label_registry as lr
+
+    areas = ar.async_get(hass)
+    kitchen = areas.async_create("Kitchen")
+    garage = areas.async_create("Garage")
+    label = lr.async_get(hass).async_create("Filters")
+
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(
+        Task(
+            id="tasks_area",
+            title="Area Task",
+            interval_value=30,
+            interval_type="days",
+            last_performed=dt_util.now().isoformat(),
+            area_id=kitchen.id,
+        )
+    )
+    await hass.async_block_till_done()
+    entity_id = entity_id_for(hass, "tasks_area")
+    registry = er.async_get(hass)
+    assert registry.async_get(entity_id).area_id == kitchen.id
+    assert data.store.get("tasks_area")["area_id"] == kitchen.id
+
+    # Changed in the entity settings: the task's own copy is stale, the
+    # serialized task follows the registry.
+    registry.async_update_entity(entity_id, area_id=garage.id)
+    assert data.store.get("tasks_area")["area_id"] == garage.id
+
+    # update_task writes area and labels through to the registry.
+    data.store.update_task(
+        "tasks_area", {"area_id": kitchen.id, "labels": [label.label_id]}
+    )
+    entry = registry.async_get(entity_id)
+    assert entry.area_id == kitchen.id
+    assert entry.labels == {label.label_id}
+
+
+async def test_counter_services_reject_non_count_task(hass, setup_entry) -> None:
+    """increment_count / reset_count on a task without a counter fail loudly."""
+    from custom_components.tasks.const import (
+        SERVICE_INCREMENT_COUNT,
+        SERVICE_RESET_COUNT,
+    )
+
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(
+        Task(
+            id="tasks_timey",
+            title="Time Task",
+            interval_value=30,
+            interval_type="days",
+            last_performed=dt_util.now().isoformat(),
+        )
+    )
+    await hass.async_block_till_done()
+    for service in (SERVICE_INCREMENT_COUNT, SERVICE_RESET_COUNT):
+        with pytest.raises(ServiceValidationError, match="not count-based"):
+            await hass.services.async_call(
+                DOMAIN,
+                service,
+                {"entity_id": entity_id_for(hass, "tasks_timey")},
+                blocking=True,
+            )
+
+
+def _runtime_task(**overrides) -> Task:
+    defaults = {
+        "id": "tasks_rt",
+        "title": "Service Pump",
+        "interval_value": 1,
+        "interval_type": "days",
+        "last_performed": "2026-01-01T00:00:00",
+        "trigger_type": "runtime",
+        "runtime_entity_id": "sensor.pump_hours",
+        "runtime_threshold": 100,
+    }
+    defaults.update(overrides)
+    return Task(**defaults)
+
+
+async def _set(hass, value: str) -> None:
+    hass.states.async_set("sensor.pump_hours", value)
+    await hass.async_block_till_done()
+
+
+async def test_runtime_reset_carries_progress(hass, setup_entry) -> None:
+    """
+    A confirmed sensor reset keeps the progress made before it.
+
+    It used to restart the count and then drop progress back to zero once
+    the sensor climbed past the old baseline (here: 49 -> 0 at reading 50).
+    """
+    from custom_components.tasks.triggers import get_trigger
+
+    trigger = get_trigger("runtime")
+    hass.states.async_set("sensor.pump_hours", "50")
+    data: TasksData = hass.data[DOMAIN]
+    task = _runtime_task()
+    data.store.add(task)
+    await hass.async_block_till_done()
+    assert task.runtime_baseline == 50
+
+    await _set(hass, "80")
+    assert trigger.delta(hass, task) == 30
+
+    # First low reading: unconfirmed, nothing stored, no progress counted.
+    await _set(hass, "0")
+    assert task.runtime_baseline == 50
+    assert trigger.delta(hass, task) == 0
+
+    # Second low reading confirms the reset; the 30 carry over.
+    await _set(hass, "10")
+    assert trigger.delta(hass, task) == 40
+    assert trigger.is_due(hass, task) is False
+
+    # Climbing past the old baseline no longer drops progress.
+    await _set(hass, "50")
+    assert trigger.delta(hass, task) == 80
+    await _set(hass, "70")
+    assert trigger.delta(hass, task) == 100
+    assert trigger.is_due(hass, task) is True
+
+
+async def test_runtime_reset_confirmation_spans_unavailable(hass, setup_entry) -> None:
+    """A device restart (unavailable, then a low value) still carries progress."""
+    from custom_components.tasks.triggers import get_trigger
+
+    trigger = get_trigger("runtime")
+    hass.states.async_set("sensor.pump_hours", "50")
+    data: TasksData = hass.data[DOMAIN]
+    task = _runtime_task()
+    data.store.add(task)
+    await hass.async_block_till_done()
+
+    await _set(hass, "80")
+    await _set(hass, "unavailable")
+    await _set(hass, "0")
+    await _set(hass, "unavailable")
+    await _set(hass, "5")
+    assert trigger.delta(hass, task) == 35
+
+
+async def test_runtime_reset_settling_lower_is_one_reset(hass, setup_entry) -> None:
+    """A sensor that keeps dropping right after a reset re-baselines once."""
+    from custom_components.tasks.triggers import get_trigger
+
+    trigger = get_trigger("runtime")
+    hass.states.async_set("sensor.pump_hours", "50")
+    data: TasksData = hass.data[DOMAIN]
+    task = _runtime_task()
+    data.store.add(task)
+    await hass.async_block_till_done()
+
+    await _set(hass, "80")
+    await _set(hass, "5")
+    await _set(hass, "2")  # confirms, from the lower reading
+    assert task.runtime_baseline == 2 - 30
+    await _set(hass, "3")
+    assert task.runtime_baseline == 2 - 30
+    assert trigger.delta(hass, task) == 31
+
+
+async def test_runtime_completion_discards_pending_reset(hass, setup_entry) -> None:
+    """A low reading pending confirmation is void once the task re-baselines."""
+    from custom_components.tasks.triggers import get_trigger
+
+    trigger = get_trigger("runtime")
+    hass.states.async_set("sensor.pump_hours", "50")
+    data: TasksData = hass.data[DOMAIN]
+    task = _runtime_task()
+    data.store.add(task)
+    await hass.async_block_till_done()
+
+    await _set(hass, "80")
+    await _set(hass, "2")  # pending
+    data.store.update_last_performed(task.id)  # baseline := 2
+    assert task.runtime_baseline == 2
+    await _set(hass, "1")  # below the *new* baseline: a fresh pending reading
+    assert task.runtime_baseline == 2
+    await _set(hass, "6")
+    assert trigger.delta(hass, task) == 4
+
+
+async def test_runtime_readings_pruned_when_task_removed(hass, setup_entry) -> None:
+    hass.states.async_set("sensor.pump_hours", "50")
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(_runtime_task())
+    await hass.async_block_till_done()
+    assert data.runtime_readings["tasks_rt"].last_good == 50
+
+    data.store.delete("tasks_rt")
+    await hass.async_block_till_done()
+    assert "tasks_rt" not in data.runtime_readings

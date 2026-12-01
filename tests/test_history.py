@@ -43,11 +43,14 @@ async def test_completion_appends_history_with_note(hass, setup_entry) -> None:
     assert entry["note"] == "Used MERV 13"
     assert entry["recorded_at"] is not None
 
-    # Back-dated completion records the back-dated performed date.
+    # Back-dated completion records the back-dated performed date, and
+    # history stays in performed-date order (newest last), so it lands
+    # before today's entry rather than reading as the most recent one.
     performed = dt_util.now() - timedelta(days=3)
     data.store.update_last_performed(TASK_ID, performed)
-    assert task.history[1]["performed"] == performed.date().isoformat()
-    assert task.history[1]["note"] is None
+    assert task.history[0]["performed"] == performed.date().isoformat()
+    assert task.history[0]["note"] is None
+    assert task.history[1]["note"] == "Used MERV 13"
 
 
 async def test_history_capped(hass, setup_entry) -> None:
@@ -323,3 +326,25 @@ async def test_history_cap_option_reaches_store(hass) -> None:
         for index in range(6):
             data.store.update_last_performed(TASK_ID, note=f"run {index}")
         assert len(data.store.tasks[TASK_ID].history) == 3
+
+
+async def test_backdated_completion_event_reports_its_own_entry(
+    hass, setup_entry
+) -> None:
+    """The completed event carries the new entry, not the newest-dated one."""
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(make_task())
+    await hass.async_block_till_done()
+    data.store.update_last_performed(TASK_ID, note="today")
+
+    events = []
+    hass.bus.async_listen(EVENT_TASK_COMPLETED, events.append)
+    performed = dt_util.now() - timedelta(days=5)
+    data.store.update_last_performed(TASK_ID, performed, note="logged late")
+    await hass.async_block_till_done()
+
+    assert events[0].data["performed"] == performed.date().isoformat()
+    assert events[0].data["note"] == "logged late"
+    # History stays chronological: the late entry sorts before today's.
+    notes = [entry["note"] for entry in data.store.tasks[TASK_ID].history]
+    assert notes == ["logged late", "today"]

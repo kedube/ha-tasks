@@ -42,5 +42,28 @@
       "title": "Le service de notification pour \"{title}\" est introuvable",
       "description": "La tâche \"{title}\" envoie des notifications via `{service}`, mais ce service n'est pas disponible. Les notifications pour cette tâche échoueront tant que le service ne sera pas de retour ou que la tâche ne sera pas mise à jour pour utiliser un autre service de notification."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "La tâche {title} est à faire."
+    },
+    "notification_due_soon": {
+      "message": "La tâche {title} est à faire dans {days} jour(s)."
+    },
+    "notification_overdue": {
+      "message": "La tâche {title} est en retard."
+    },
+    "notification_manual": {
+      "message": "Notification envoyée pour {title}."
+    },
+    "notification_action_complete": {
+      "message": "Marquer comme terminée"
+    },
+    "notification_action_snooze": {
+      "message": "Reporter"
+    },
+    "notification_action_open": {
+      "message": "Ouvrir"
+    }
   }
 }

@@ -19,7 +19,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import (
@@ -84,6 +84,25 @@ CREATE_TASK_SCHEMA = vol.Schema(
 
 
 @dataclass
+class RuntimeReadings:
+    """
+    In-memory reading history of one runtime task's sensor.
+
+    Tells a sensor reset apart from a one-off glitch: a reading below the
+    baseline is held as unconfirmed, and only a second consecutive one
+    commits the reset (see _track_runtime_reading).
+    """
+
+    # Latest reading at or above the baseline: the progress made so far.
+    last_good: float | None = None
+    # First reading below the baseline, awaiting a second one to confirm a
+    # reset, and the baseline it was measured against (a completion or edit
+    # that re-baselines the task in between discards it).
+    pending_low: float | None = None
+    pending_baseline: float | None = None
+
+
+@dataclass
 class TasksData:
     """Runtime data for the Tasks config entry."""
 
@@ -91,6 +110,8 @@ class TasksData:
     notifications: NotificationManager | None = None
     unsub_watchers: list[CALLBACK_TYPE] = field(default_factory=list)
     watcher_signature: frozenset[tuple[str, str, str]] = frozenset()
+    # Per runtime task, keyed by task id; survives watcher rebuilds.
+    runtime_readings: dict[str, RuntimeReadings] = field(default_factory=dict)
 
 
 type TasksConfigEntry = ConfigEntry[TasksData]
@@ -364,7 +385,11 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def async_srv_increment_count(call: ServiceCall) -> None:
         await async_require_admin(hass, call.context)
-        _store().increment_count(_task_id_for_entity(hass, call.data["entity_id"]))
+        task_id = _task_id_for_entity(hass, call.data["entity_id"])
+        try:
+            _store().increment_count(task_id)
+        except RuntimeError as err:
+            raise ServiceValidationError(str(err)) from err
 
     hass.services.async_register(
         const.DOMAIN,
@@ -375,7 +400,11 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def async_srv_reset_count(call: ServiceCall) -> None:
         await async_require_admin(hass, call.context)
-        _store().reset_count(_task_id_for_entity(hass, call.data["entity_id"]))
+        task_id = _task_id_for_entity(hass, call.data["entity_id"])
+        try:
+            _store().reset_count(task_id)
+        except RuntimeError as err:
+            raise ServiceValidationError(str(err)) from err
 
     hass.services.async_register(
         const.DOMAIN,
@@ -402,8 +431,18 @@ def register_services(hass: HomeAssistant) -> None:
         entity_id = call.data["entity_id"]
         await async_require_entity_control(hass, call.context, entity_id)
         task_id = _task_id_for_entity(hass, entity_id)
-        if notifications := _notifications():
-            await notifications.async_send_notification(task_id, force=True)
+        notifications = _notifications()
+        # A failed send used to leave the service call "successful", so an
+        # automation or the developer tools never showed that nothing arrived.
+        if (
+            notifications is not None
+            and not await notifications.async_send_notification(task_id, force=True)
+        ):
+            message = (
+                f"Could not send the notification for {entity_id}; "
+                "check the task's notify target and the log"
+            )
+            raise HomeAssistantError(message)
 
     hass.services.async_register(
         const.DOMAIN,
@@ -477,6 +516,61 @@ def _runtime_change_is_meaningful(
     return int(old_delta) != int(new_delta)
 
 
+def _track_runtime_reading(
+    store: TaskStore,
+    readings: RuntimeReadings,
+    task: Task,
+    old_value: float | None,
+    value: float,
+) -> bool:
+    """
+    Fold one numeric reading of a runtime task's sensor into its state.
+
+    Returns whether the reading warrants a refresh push; a confirmed reset
+    is saved through the store, which announces it itself.
+
+    A reading below the baseline is either a glitch (the sensor briefly
+    reporting 0 and then its lifetime total again) or a real reset (a
+    replaced device, a utility meter cycling). The first such reading is held
+    unconfirmed — trigger.delta counts no progress for it and nothing is
+    stored, so a glitch passes without effect. A second consecutive one
+    confirms the reset: the baseline moves below the reset point by the
+    progress made before it, so the count carries on from where it was
+    instead of restarting (or, as before, jumping back to zero once the
+    sensor climbed past the old baseline).
+    """
+    baseline = task.runtime_baseline
+    if baseline is None:
+        return False
+    if readings.pending_baseline != baseline:
+        # Re-baselined (completed, edited, forced overdue) since the low
+        # reading: it no longer says anything about a reset.
+        readings.pending_low = None
+    if value >= baseline:
+        readings.last_good = value
+        readings.pending_low = None
+        return _runtime_change_is_meaningful(task, old_value, value)
+    if readings.pending_low is None:
+        readings.pending_low = value
+        readings.pending_baseline = baseline
+        return False
+    carried = (
+        max(readings.last_good - baseline, 0.0)
+        if readings.last_good is not None
+        else 0.0
+    )
+    # From the lowest post-reset reading, so a sensor still settling after the
+    # reset doesn't read as below the new baseline (another "reset").
+    new_baseline = min(readings.pending_low, value) - carried
+    _LOGGER.debug(
+        "Runtime sensor for task %s reset; keeping %s of progress", task.id, carried
+    )
+    readings.pending_low = None
+    readings.last_good = value
+    store.update_runtime_baseline(task.id, new_baseline)
+    return False
+
+
 @callback
 def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
     """
@@ -506,6 +600,30 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
         elif task.trigger_type == "runtime":
             runtime_map.setdefault(entity_id, []).append(task.id)
 
+    # Keep reading histories across rebuilds, drop those of tasks that no
+    # longer watch a runtime sensor, and seed new ones with the sensor's
+    # current value so a reset right after setup still carries progress.
+    runtime_ids = {task_id for ids in runtime_map.values() for task_id in ids}
+    for task_id in list(data.runtime_readings):
+        if task_id not in runtime_ids:
+            del data.runtime_readings[task_id]
+    for entity_id, task_ids in runtime_map.items():
+        state = hass.states.get(entity_id)
+        current = parse_numeric_state(state.state) if state is not None else None
+        for task_id in task_ids:
+            if task_id in data.runtime_readings:
+                continue
+            baseline = store.tasks[task_id].runtime_baseline
+            data.runtime_readings[task_id] = RuntimeReadings(
+                last_good=(
+                    current
+                    if current is not None
+                    and baseline is not None
+                    and current >= baseline
+                    else None
+                )
+            )
+
     if count_map:
 
         @callback
@@ -520,7 +638,8 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
             if new_state.state != "on" or old_state.state != "off":
                 return
             for task_id in count_map.get(event.data["entity_id"], []):
-                if task_id not in store.tasks:
+                task = store.tasks.get(task_id)
+                if task is None or task.trigger_type != "count":
                     continue
                 _LOGGER.debug("Count increment for task %s", task_id)
                 store.increment_count(task_id)
@@ -545,17 +664,16 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
                 task = store.tasks.get(task_id)
                 if task is None:
                     continue
+                readings = data.runtime_readings.setdefault(task_id, RuntimeReadings())
                 if task.runtime_baseline is None:
                     # Baseline was pending (sensor unavailable at create/
                     # complete time) — capture it from this first reading.
                     # update_runtime_baseline fires the change signals itself.
                     _LOGGER.debug("Capturing runtime baseline for task %s", task_id)
+                    readings.last_good = value
+                    readings.pending_low = None
                     store.update_runtime_baseline(task_id, value)
-                elif _runtime_change_is_meaningful(task, old_value, value):
-                    # A dip below the baseline is tolerated transiently by
-                    # trigger.delta (treated as baseline 0) without rewriting
-                    # stored state, so a momentary glitch can't permanently
-                    # convert the sensor's lifetime total into runtime.
+                elif _track_runtime_reading(store, readings, task, old_value, value):
                     # Notify the entity (TASK_UPDATED) and any open panel,
                     # whose websocket subscription only listens to
                     # TASKS_CHANGED (coalesced client-side by its debouncer).

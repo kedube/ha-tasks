@@ -5,7 +5,7 @@ import type { HomeAssistant } from "custom-card-helpers";
 import { localize } from '../../localize/localize';
 import { baseStyles } from '../styles';
 import { showToast } from '../toast';
-import { TaskStatus, attentionByGroup, computeTaskSchedule } from '../compute';
+import { TaskStatus, attentionByGroup, calendarDateInZone, computeTaskSchedule } from '../compute';
 import { Task } from '../types';
 import { createGroup, deleteGroup, renameGroup } from '../data/websockets';
 import './confirm-dialog';
@@ -32,6 +32,12 @@ class HMGroupNav extends LitElement {
     @property({ attribute: false }) groups: string[] = [];
     @property({ attribute: false }) tasks: Task[] = [];
     @property({ type: Number }) dueSoonDays = 14;
+    /**
+     * Today ("YYYY-MM-DD") in Home Assistant's time zone, advanced by the
+     * panel at local midnight so the attention badges roll over; empty =
+     * compute it here.
+     */
+    @property() today = "";
     /** Selected group: null = all tasks, "" = ungrouped. */
     @property({ attribute: false }) selected: string | null = null;
     @property({ type: Boolean }) manageOnly = false;
@@ -50,20 +56,26 @@ class HMGroupNav extends LitElement {
         return this.manageOnly || this._editing;
     }
 
-    private _statsCache?: { tasks: Task[]; dueSoonDays: number; stats: GroupStats };
+    private _statsCache?: { tasks: Task[]; dueSoonDays: number; today: string; stats: GroupStats };
 
     private get _stats(): GroupStats {
+        const today = this.today || calendarDateInZone(new Date(), this.hass?.config?.time_zone);
         const cache = this._statsCache;
-        if (cache && cache.tasks === this.tasks && cache.dueSoonDays === this.dueSoonDays) {
+        if (
+            cache && cache.tasks === this.tasks && cache.dueSoonDays === this.dueSoonDays
+            && cache.today === today
+        ) {
             return cache.stats;
         }
         const groupOf = (task: Task) => task.group_id?.trim() || "";
         const total = new Map<string, number>();
         this.tasks.forEach((task) => total.set(groupOf(task), (total.get(groupOf(task)) ?? 0) + 1));
-        const schedules = this.tasks.map((task) => ({ task, ...computeTaskSchedule(task, this.dueSoonDays) }));
+        const schedules = this.tasks.map((task) => ({
+            task, ...computeTaskSchedule(task, this.dueSoonDays, today),
+        }));
         const attention = attentionByGroup(schedules, (entry) => groupOf(entry.task));
         const stats = { total, attention };
-        this._statsCache = { tasks: this.tasks, dueSoonDays: this.dueSoonDays, stats };
+        this._statsCache = { tasks: this.tasks, dueSoonDays: this.dueSoonDays, today, stats };
         return stats;
     }
 

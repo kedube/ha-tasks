@@ -253,6 +253,35 @@ export const notificationFieldList = (
     ];
 };
 
+// The backend's supported year range (datetime_utils MIN_YEAR / MAX_YEAR).
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2200;
+
+/**
+ * The calendar date ("YYYY-MM-DD") of a form or stored date value — the
+ * date part of a datetime is kept, its time and offset dropped — or null
+ * when it is blank or not a real date (2026-02-30, month 13) in the backend's
+ * supported years.
+ *
+ * Dates go to the backend as plain calendar dates, which it reads as Home
+ * Assistant's local midnight. Converting a browser-local midnight to a UTC
+ * instant instead would land on the previous day whenever the browser's
+ * time zone is ahead of Home Assistant's.
+ */
+export const computeISODate = (value: string | null | undefined): string | null => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? "").trim().split("T")[0]);
+    if (!match) return null;
+    const [year, month, day] = match.slice(1).map(Number);
+    if (year < MIN_YEAR || year > MAX_YEAR) return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return `${match[1]}-${match[2]}-${match[3]}`;
+};
+
+/** Whether the form holds a last-performed value that isn't a real date. */
+export const hasInvalidLastPerformed = (data: TaskFormData): boolean =>
+    Boolean(data.last_performed?.trim()) && computeISODate(data.last_performed) === null;
+
 /** Validate required fields per trigger type. Returns true when valid. */
 export const validateTaskForm = (data: TaskFormData): boolean => {
     if (!data.title?.trim()) return false;
@@ -263,27 +292,9 @@ export const validateTaskForm = (data: TaskFormData): boolean => {
         return Boolean(data.runtime_entity_id?.trim() && data.runtime_threshold);
     }
     if (data.trigger_type === "date") {
-        return Boolean(data.anchor_date?.trim() && data.interval_value && data.interval_type);
+        return Boolean(computeISODate(data.anchor_date) && data.interval_value && data.interval_type);
     }
     return Boolean(data.interval_value && data.interval_type);
-};
-
-/** Midnight-floored ISO date from a form date string; null when invalid. */
-export const computeISODate = (dateStr: string): string | null => {
-    if (!dateStr) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        return today.toISOString();
-    }
-    // Only take the YYYY-MM-DD part to avoid time zone issues
-    const [yearStr, monthStr, dayStr] = dateStr.split("T")[0].split("-");
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-    const day = Number(dayStr);
-    if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
-    const parsedDate = new Date(year, month - 1, day);
-    parsedDate.setHours(0, 0, 0, 0);
-    return parsedDate.toISOString();
 };
 
 const notificationPayloadFields = (data: TaskFormData): Record<string, any> => ({
@@ -308,7 +319,7 @@ const triggerPayloadFields = (data: TaskFormData): Record<string, any> => {
         interval_value: (isCount || isRuntime) ? 1 : Number(data.interval_value),
         interval_type: (isCount || isRuntime) ? "days" : data.interval_type,
         // The selector emits YYYY-MM-DD; keep just the date part defensively.
-        anchor_date: isDate ? (data.anchor_date?.trim().split("T")[0] || null) : null,
+        anchor_date: isDate ? computeISODate(data.anchor_date) : null,
         // Seasonal months only apply to time-based schedules.
         active_months: isTime ? (data.active_months ?? []).map(Number) : [],
         count_entity_id: isCount ? (data.count_entity_id?.trim() || null) : null,
@@ -318,20 +329,22 @@ const triggerPayloadFields = (data: TaskFormData): Record<string, any> => {
     };
 };
 
-export const taskFormToAddPayload = (data: TaskFormData, lastPerformedISO: string): Record<string, any> => {
+/**
+ * The add_task payload for a validated form (check hasInvalidLastPerformed
+ * first). A blank "last performed" is left out, so the backend applies its
+ * own default in Home Assistant's time zone: today — or, for a fixed-date
+ * task, the anchor-pending date, so a past anchor is immediately due rather
+ * than silently deferred a full interval.
+ */
+export const taskFormToAddPayload = (data: TaskFormData): Record<string, any> => {
     const trigger = triggerPayloadFields(data);
-    // A blank "last performed" on a fixed-date task must reach the backend
-    // as *absent* so its anchor-pending default applies (a past anchor is
-    // immediately due); sending "today" would silently defer it a full
-    // interval. For every other trigger blank means "performed today".
-    const omitLastPerformed =
-        data.trigger_type === "date" && !data.last_performed?.trim();
+    const lastPerformed = computeISODate(data.last_performed);
     return {
         title: data.title.trim(),
         interval_value: trigger.interval_value,
         interval_type: trigger.interval_type,
         trigger_type: trigger.trigger_type,
-        ...(omitLastPerformed ? {} : { last_performed: lastPerformedISO }),
+        ...(lastPerformed ? { last_performed: lastPerformed } : {}),
         tag_id: data.tag?.trim() || undefined,
         icon: data.icon?.trim() || "mdi:calendar-check",
         labels: data.label ?? [],
@@ -346,15 +359,68 @@ export const taskFormToAddPayload = (data: TaskFormData, lastPerformedISO: strin
     };
 };
 
-export const taskFormToUpdates = (data: TaskFormData, lastPerformedISO: string): Record<string, any> => ({
+/**
+ * Every update_task field for a validated form. A blank "last performed"
+ * becomes `today` (the edit form's "leave blank to use today"), which the
+ * caller resolves in Home Assistant's time zone. Send it through
+ * changedTaskUpdates so only what the user changed reaches the backend.
+ */
+export const taskFormToUpdates = (data: TaskFormData, today: string): Record<string, any> => ({
     title: data.title.trim(),
     ...triggerPayloadFields(data),
-    last_performed: lastPerformedISO,
+    last_performed: computeISODate(data.last_performed) ?? today,
     icon: data.icon?.trim() || "mdi:calendar-check",
-    labels: data.label,
+    labels: data.label ?? [],
     tag_id: data.tag?.trim() || null,
     area_id: data.area?.trim() || null,
     description: data.description ?? "",
     group_id: data.group_id?.trim() || null,
     ...notificationPayloadFields(data),
 });
+
+/**
+ * Fields that describe the trigger. When the trigger type changes they are
+ * sent together, so the backend validates (and re-initializes) the new
+ * trigger as a whole.
+ */
+export const TRIGGER_UPDATE_FIELDS = [
+    "trigger_type",
+    "interval_value",
+    "interval_type",
+    "anchor_date",
+    "active_months",
+    "count_entity_id",
+    "count_threshold",
+    "runtime_entity_id",
+    "runtime_threshold",
+] as const;
+
+// Order-insensitive list fields: a picker may reorder without a change.
+const UNORDERED_FIELDS = new Set(["labels", "active_months"]);
+
+const comparable = (key: string, value: unknown): string =>
+    Array.isArray(value) && UNORDERED_FIELDS.has(key)
+        ? JSON.stringify(value.map(String).sort())
+        : JSON.stringify(value ?? null);
+
+/**
+ * The update_task fields that differ between the payload of the form as it
+ * was opened and as it is now — so a save never rewrites what the user left
+ * alone. That matters when something else changed the task meanwhile: a
+ * completion (NFC tag, todo list, service) moves last_performed, and labels
+ * or the area may have been edited in Home Assistant's entity settings;
+ * resending the dialog's stale copies would silently revert those.
+ */
+export const changedTaskUpdates = (
+    initial: Record<string, any>,
+    current: Record<string, any>,
+): Record<string, any> => {
+    const changed: Record<string, any> = {};
+    Object.entries(current).forEach(([key, value]) => {
+        if (comparable(key, value) !== comparable(key, initial[key])) changed[key] = value;
+    });
+    if (current.trigger_type !== initial.trigger_type) {
+        TRIGGER_UPDATE_FIELDS.forEach((key) => { changed[key] = current[key]; });
+    }
+    return changed;
+};

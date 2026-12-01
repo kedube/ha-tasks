@@ -2,7 +2,6 @@
     "common": {
         "loading": "Laden...",
         "none": "Geen",
-        "no_tasks": "Geen taken gevonden.",
         "ungrouped": "Niet gegroepeerd",
         "cancel": "Annuleren",
         "invalid_date": "Ongeldige datum ingevoerd."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" toegevoegd.",
-            "admin_only": "Alleen beheerders kunnen taken toevoegen."
+            "admin_only": "Alleen beheerders kunnen taken toevoegen.",
+            "default_title": "Taak toevoegen",
+            "editor_title": "Titel (leeg laten voor geen titel)",
+            "card_name": "Tasks: Taak toevoegen",
+            "card_description": "Maak taken aan vanaf een dashboard met het volledige formulier van het Tasks-paneel, inclusief triggertypes, groepen en optionele velden"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Volgende vervaldatum",
                 "actions": {
                     "edit": "Bewerken",
-                    "move": "Verplaatsen naar groep",
-                    "remove": "Verwijderen"
+                    "move": "Verplaatsen naar groep"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" gemarkeerd als voltooid. De volgende vervaldatum is opnieuw berekend.",
@@ -146,7 +148,6 @@
                     "remove_error": "Kan de taak niet verwijderen. Zie de console voor details."
                 },
                 "filter": {
-                    "search": "Taken zoeken...",
                     "templates": "Sjablonen bekijken",
                     "export": "CSV exporteren",
                     "clear": "Filters wissen"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Annuleren",
                     "move": "Verplaatsen"
+                },
+                "alerts": {
+                    "error": "Kan de taak niet verplaatsen. Zie de console voor details."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Sjablonen zoeken...",
                 "import_csv": "Importeren uit CSV",
                 "choose_csv": "CSV-bestand kiezen",
-                "csv_hint": "Kolommen: title (verplicht), description, interval_value, interval_type, last_performed (JJJJ-MM-DD), icon, group_id",
+                "csv_hint": "Kolommen: title (verplicht), description, interval_value, interval_type, last_performed (JJJJ-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Geen importeerbare rijen gevonden in het bestand.",
                 "no_matches": "Geen sjablonen gevonden voor je zoekopdracht.",
                 "import_count": "{count, plural, one {1 taak importeren} other {# taken importeren}}",
@@ -317,6 +321,21 @@
                     "interval": "Interval",
                     "last_performed": "Laatst uitgevoerd",
                     "group": "Groep"
+                },
+                "csv_errors": {
+                    "empty_file": "Het bestand is leeg.",
+                    "no_title_header": "De kopregel moet een kolom \"title\" bevatten.",
+                    "missing_title": "Regel {line}: titel ontbreekt.",
+                    "invalid_trigger_type": "Regel {line}: ongeldige trigger_type \"{value}\" (gebruik time, date, count of runtime).",
+                    "invalid_interval_value": "Regel {line}: ongeldige interval_value \"{value}\".",
+                    "invalid_interval_type": "Regel {line}: ongeldige interval_type \"{value}\".",
+                    "invalid_last_performed": "Regel {line}: last_performed moet een bestaande datum zijn in de notatie JJJJ-MM-DD.",
+                    "invalid_anchor_date": "Regel {line}: een taak met vaste datum heeft anchor_date nodig als bestaande datum in de notatie JJJJ-MM-DD.",
+                    "invalid_active_months": "Regel {line}: active_months moeten maandnummers van 1 tot en met 12 zijn.",
+                    "invalid_count_entity": "Regel {line}: een taak op basis van aantal heeft count_entity_id nodig, een aan/uit-entiteit zoals switch.dishwasher.",
+                    "invalid_count_threshold": "Regel {line}: count_threshold moet een geheel getal van minstens 1 zijn.",
+                    "invalid_runtime_entity": "Regel {line}: een taak op basis van draaitijd heeft runtime_entity_id nodig, een sensor zoals sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Regel {line}: runtime_threshold moet een getal groter dan 0 zijn."
                 }
             }
         },

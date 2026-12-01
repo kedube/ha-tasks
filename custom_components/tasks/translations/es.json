@@ -42,5 +42,28 @@
       "title": "Falta el servicio de notificación para \"{title}\"",
       "description": "La tarea \"{title}\" envía notificaciones a través de `{service}`, pero ese servicio no está disponible. Las notificaciones de esta tarea fallarán hasta que el servicio vuelva a estar disponible o la tarea se actualice para usar otro servicio de notificación."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "La tarea {title} está pendiente."
+    },
+    "notification_due_soon": {
+      "message": "La tarea {title} vence en {days} día(s)."
+    },
+    "notification_overdue": {
+      "message": "La tarea {title} está atrasada."
+    },
+    "notification_manual": {
+      "message": "Notificación de {title} enviada."
+    },
+    "notification_action_complete": {
+      "message": "Marcar como completada"
+    },
+    "notification_action_snooze": {
+      "message": "Posponer"
+    },
+    "notification_action_open": {
+      "message": "Abrir"
+    }
   }
 }

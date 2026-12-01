@@ -4,6 +4,7 @@ import type { HomeAssistant } from "custom-card-helpers";
 
 import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
+import { showToast } from '../toast';
 import { dialogFooter } from '../util';
 import { updateTask } from '../data/websockets';
 import { groupSelector } from '../schema';
@@ -36,6 +37,7 @@ class HMMoveDialog extends LitElement {
             this._close();
         } catch (e) {
             console.error("Failed to move task:", e);
+            showToast(this, localize('panel.dialog.move_task.alerts.error', this.hass!.language));
         }
     }
 

@@ -2,7 +2,6 @@
     "common": {
         "loading": "Caricamento...",
         "none": "Nessuno",
-        "no_tasks": "Nessuna attività trovata.",
         "ungrouped": "Senza gruppo",
         "cancel": "Annulla",
         "invalid_date": "Data inserita non valida."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" aggiunta.",
-            "admin_only": "Solo gli amministratori possono aggiungere attività."
+            "admin_only": "Solo gli amministratori possono aggiungere attività.",
+            "default_title": "Aggiungi attività",
+            "editor_title": "Titolo (lascia vuoto per nessun titolo)",
+            "card_name": "Tasks: Aggiungi attività",
+            "card_description": "Crea attività da una dashboard con il modulo completo del pannello Tasks, inclusi tipi di attivazione, gruppi e campi facoltativi"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Prossima scadenza",
                 "actions": {
                     "edit": "Modifica",
-                    "move": "Sposta nel gruppo",
-                    "remove": "Rimuovi"
+                    "move": "Sposta nel gruppo"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" contrassegnata come completata. La prossima scadenza è stata ricalcolata.",
@@ -146,7 +148,6 @@
                     "remove_error": "Impossibile rimuovere l'attività. Vedi la console per i dettagli."
                 },
                 "filter": {
-                    "search": "Cerca attività...",
                     "templates": "Sfoglia modelli",
                     "export": "Esporta CSV",
                     "clear": "Cancella filtri"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Annulla",
                     "move": "Sposta"
+                },
+                "alerts": {
+                    "error": "Impossibile spostare l'attività. Vedi la console per i dettagli."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Cerca modelli...",
                 "import_csv": "Importa da CSV",
                 "choose_csv": "Scegli file CSV",
-                "csv_hint": "Colonne: title (obbligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-GG), icon, group_id",
+                "csv_hint": "Colonne: title (obbligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-GG), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Nessuna riga importabile trovata nel file.",
                 "no_matches": "Nessun modello corrisponde alla ricerca.",
                 "import_count": "{count, plural, one {Importa 1 attività} other {Importa # attività}}",
@@ -317,6 +321,21 @@
                     "interval": "Intervallo",
                     "last_performed": "Ultima esecuzione",
                     "group": "Gruppo"
+                },
+                "csv_errors": {
+                    "empty_file": "Il file è vuoto.",
+                    "no_title_header": "La riga di intestazione deve includere una colonna \"title\".",
+                    "missing_title": "Riga {line}: titolo mancante.",
+                    "invalid_trigger_type": "Riga {line}: trigger_type \"{value}\" non valido (usa time, date, count o runtime).",
+                    "invalid_interval_value": "Riga {line}: interval_value \"{value}\" non valido.",
+                    "invalid_interval_type": "Riga {line}: interval_type \"{value}\" non valido.",
+                    "invalid_last_performed": "Riga {line}: last_performed deve essere una data reale nel formato AAAA-MM-GG.",
+                    "invalid_anchor_date": "Riga {line}: un'attività a data fissa richiede anchor_date come data reale nel formato AAAA-MM-GG.",
+                    "invalid_active_months": "Riga {line}: active_months deve contenere numeri di mese da 1 a 12.",
+                    "invalid_count_entity": "Riga {line}: un'attività basata sul conteggio richiede count_entity_id, un'entità acceso/spento come switch.dishwasher.",
+                    "invalid_count_threshold": "Riga {line}: count_threshold deve essere un numero intero pari almeno a 1.",
+                    "invalid_runtime_entity": "Riga {line}: un'attività basata sul tempo di funzionamento richiede runtime_entity_id, un sensore come sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Riga {line}: runtime_threshold deve essere un numero maggiore di 0."
                 }
             }
         },

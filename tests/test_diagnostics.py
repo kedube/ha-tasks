@@ -24,6 +24,7 @@ async def test_diagnostics_redact_free_text(hass, setup_entry) -> None:
             description="ladder is in the shed",
             tag_id="tag.gutter_tag",
             notification_url="http://internal.example/manual",
+            notification_target="notify.mobile_app_janes_iphone",
             group_id="Outdoors",
         )
     )
@@ -46,5 +47,6 @@ async def test_diagnostics_redact_free_text(hass, setup_entry) -> None:
     assert task["description"] == "**REDACTED**"
     assert task["tag_id"] == "**REDACTED**"
     assert task["notification_url"] == "**REDACTED**"
+    assert task["notification_target"] == "**REDACTED**"
     assert task["history"][0]["note"] == "**REDACTED**"
     assert task["history"][0]["performed"] == dt_util.now().date().isoformat()

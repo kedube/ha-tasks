@@ -508,3 +508,78 @@ async def test_snooze_days_are_bounded(hass, setup_entry) -> None:
             {"entity_id": entity_id_for(hass, "tasks_notify_test"), "days": 10**7},
             blocking=True,
         )
+
+
+async def test_mobile_action_requires_control_permission(
+    hass, setup_entry, hass_read_only_user, hass_regular_user
+) -> None:
+    """A read-only user's device can receive a notification, not act on it."""
+    from homeassistant.core import Context
+
+    async_mock_service(hass, "notify", "mobile_test")
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(make_task())
+    await hass.async_block_till_done()
+    task = data.store.tasks["tasks_notify_test"]
+    before = task.last_performed
+
+    for prefix in (NOTIFICATION_ACTION_COMPLETE, NOTIFICATION_ACTION_SNOOZE):
+        hass.bus.async_fire(
+            MOBILE_APP_ACTION_EVENT,
+            {"action": f"{prefix}::tasks_notify_test"},
+            context=Context(user_id=hass_read_only_user.id),
+        )
+        await hass.async_block_till_done()
+    assert task.last_performed == before
+    assert task.snooze_until is None
+
+    hass.bus.async_fire(
+        MOBILE_APP_ACTION_EVENT,
+        {"action": f"{NOTIFICATION_ACTION_COMPLETE}::tasks_notify_test"},
+        context=Context(user_id=hass_regular_user.id),
+    )
+    await hass.async_block_till_done()
+    assert task.last_performed == dt_util.start_of_local_day().isoformat()
+
+
+async def test_send_task_notification_service_reports_failure(
+    hass, setup_entry
+) -> None:
+    """A forced send that fails is an error, not a silent success."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(make_task(notification_target="notify.does_not_exist"))
+    await hass.async_block_till_done()
+
+    with pytest.raises(HomeAssistantError, match="Could not send"):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SEND_TASK_NOTIFICATION,
+            {"entity_id": entity_id_for(hass, "tasks_notify_test")},
+            blocking=True,
+        )
+
+
+async def test_notification_text_is_translated(hass, setup_entry) -> None:
+    hass.config.language = "de"
+    calls = async_mock_service(hass, "notify", "mobile_test")
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(make_task(notification_url="https://example.com/manual"))
+    # Loading the German strings takes an executor round-trip inside the
+    # (background) notification pass.
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert calls[0].data["message"] == "Change Filter ist überfällig."
+    titles = [action["title"] for action in calls[0].data["data"]["actions"]]
+    assert titles == ["Als erledigt markieren", "Schlummern", "Öffnen"]
+
+
+async def test_notification_title_with_braces(hass, setup_entry) -> None:
+    """Placeholders are substituted literally; braces in a title are text."""
+    calls = async_mock_service(hass, "notify", "mobile_test")
+    data: TasksData = hass.data[DOMAIN]
+    data.store.add(make_task(title="Filter {days} {0}"))
+    await hass.async_block_till_done()
+
+    assert calls[0].data["message"] == "Filter {days} {0} is overdue."

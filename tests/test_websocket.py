@@ -116,6 +116,37 @@ async def test_increment_and_reset_count(hass, setup_entry, hass_ws_client) -> N
     assert response["result"]["current_count"] == 0
     assert response["result"]["due"] is False
 
+    # A task without a counter rejects counter commands with a clean error.
+    time_task_id = await add_task_via_ws(client)
+    for command in ("tasks/increment_count", "tasks/reset_count"):
+        await client.send_json_auto_id({"type": command, "task_id": time_task_id})
+        response = await client.receive_json()
+        assert not response["success"]
+        assert response["error"]["code"] == "invalid_input"
+
+
+async def test_update_task_rejects_unparseable_date(
+    hass, setup_entry, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    task_id = await add_task_via_ws(client)
+
+    await client.send_json_auto_id(
+        {
+            "type": "tasks/update_task",
+            "task_id": task_id,
+            "updates": {"title": "Unchanged?", "last_performed": "not-a-date"},
+        }
+    )
+    response = await client.receive_json()
+    assert not response["success"]
+    assert response["error"]["code"] == "invalid_date"
+
+    # Nothing was applied.
+    await client.send_json_auto_id({"type": "tasks/get_task", "task_id": task_id})
+    response = await client.receive_json()
+    assert response["result"]["title"] != "Unchanged?"
+
 
 async def test_complete_task(hass, setup_entry, hass_ws_client) -> None:
     client = await hass_ws_client(hass)

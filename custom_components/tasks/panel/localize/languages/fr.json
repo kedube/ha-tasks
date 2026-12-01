@@ -2,7 +2,6 @@
     "common": {
         "loading": "Chargement...",
         "none": "Aucun",
-        "no_tasks": "Aucune tâche trouvée.",
         "ungrouped": "Sans groupe",
         "cancel": "Annuler",
         "invalid_date": "Date saisie non valide."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" ajoutée.",
-            "admin_only": "Seuls les administrateurs peuvent ajouter des tâches."
+            "admin_only": "Seuls les administrateurs peuvent ajouter des tâches.",
+            "default_title": "Ajouter une tâche",
+            "editor_title": "Titre (laisser vide pour aucun titre)",
+            "card_name": "Tasks : Ajouter une tâche",
+            "card_description": "Créez des tâches depuis un tableau de bord avec le formulaire complet du panneau Tasks, y compris les types de déclencheur, les groupes et les champs facultatifs"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Prochaine échéance",
                 "actions": {
                     "edit": "Modifier",
-                    "move": "Déplacer vers un groupe",
-                    "remove": "Supprimer"
+                    "move": "Déplacer vers un groupe"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" marquée comme terminée. La prochaine échéance a été recalculée.",
@@ -146,7 +148,6 @@
                     "remove_error": "Impossible de supprimer la tâche. Consultez la console pour plus de détails."
                 },
                 "filter": {
-                    "search": "Rechercher des tâches...",
                     "templates": "Parcourir les modèles",
                     "export": "Exporter en CSV",
                     "clear": "Effacer les filtres"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Annuler",
                     "move": "Déplacer"
+                },
+                "alerts": {
+                    "error": "Impossible de déplacer la tâche. Consultez la console pour plus de détails."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Rechercher des modèles...",
                 "import_csv": "Importer depuis un CSV",
                 "choose_csv": "Choisir un fichier CSV",
-                "csv_hint": "Colonnes : title (obligatoire), description, interval_value, interval_type, last_performed (AAAA-MM-JJ), icon, group_id",
+                "csv_hint": "Colonnes : title (obligatoire), description, interval_value, interval_type, last_performed (AAAA-MM-JJ), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Aucune ligne importable trouvée dans le fichier.",
                 "no_matches": "Aucun modèle ne correspond à votre recherche.",
                 "import_count": "{count, plural, one {Importer 1 tâche} other {Importer # tâches}}",
@@ -317,6 +321,21 @@
                     "interval": "Intervalle",
                     "last_performed": "Dernière exécution",
                     "group": "Groupe"
+                },
+                "csv_errors": {
+                    "empty_file": "Le fichier est vide.",
+                    "no_title_header": "La ligne d'en-tête doit contenir une colonne \"title\".",
+                    "missing_title": "Ligne {line} : titre manquant.",
+                    "invalid_trigger_type": "Ligne {line} : trigger_type \"{value}\" non valide (utilisez time, date, count ou runtime).",
+                    "invalid_interval_value": "Ligne {line} : interval_value \"{value}\" non valide.",
+                    "invalid_interval_type": "Ligne {line} : interval_type \"{value}\" non valide.",
+                    "invalid_last_performed": "Ligne {line} : last_performed doit être une date réelle au format AAAA-MM-JJ.",
+                    "invalid_anchor_date": "Ligne {line} : une tâche à date fixe nécessite anchor_date, une date réelle au format AAAA-MM-JJ.",
+                    "invalid_active_months": "Ligne {line} : active_months doit contenir des numéros de mois de 1 à 12.",
+                    "invalid_count_entity": "Ligne {line} : une tâche basée sur un compteur nécessite count_entity_id, une entité marche/arrêt comme switch.dishwasher.",
+                    "invalid_count_threshold": "Ligne {line} : count_threshold doit être un nombre entier supérieur ou égal à 1.",
+                    "invalid_runtime_entity": "Ligne {line} : une tâche basée sur le fonctionnement nécessite runtime_entity_id, un capteur comme sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Ligne {line} : runtime_threshold doit être un nombre supérieur à 0."
                 }
             }
         },

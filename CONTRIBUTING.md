@@ -107,26 +107,26 @@ Use [ruff](https://docs.astral.sh/ruff/) to make sure the code follows the style
 
 ## CI and releases
 
-Every push and pull request runs the **CI** workflow:
+The **CI** workflow runs on every pull request, on every push to `main`, weekly, and on demand (on any branch, from its **Run workflow** menu):
 
 - HACS validation and hassfest
 - ruff
 - pytest on Python 3.14 against Home Assistant 2026.3.2, the minimum in `hacs.json`, with the 85% coverage gate
 - for the panel: a type-check, the vitest run, and a build that fails if the committed bundles drift from the sources or legacy Home Assistant components reappear
-- the browser smoke test, whose screenshot is uploaded as a run artifact
+- the browser smoke test, against both the current Home Assistant release pinned in `scripts/smoke/requirements.txt` and the `hacs.json` minimum, with the panel screenshot uploaded as a run artifact
 
-A weekly, non-blocking **HA next** job runs pytest and the smoke test against the newest Home Assistant pre-release, as an early warning of upstream breaking changes. Dependabot keeps the panel's npm dependencies current, and its pull requests get the bundles rebuilt automatically.
+A weekly, non-blocking **HA next** job runs pytest and the smoke test against the newest Home Assistant pre-release, as an early warning of upstream breaking changes. Dependabot keeps the panel's npm dependencies and the smoke test's pins current. Its npm pull requests get the bundles rebuilt automatically: the rebuild runs the updated npm packages without write access or install scripts, a separate job pushes the result, and CI is then started on the pushed commit so the pull request shows checks for the rebuilt bundle.
 
-When CI passes on `main` and something users install has changed since the last release — anything in `custom_components/tasks/` apart from the panel's build tooling and committed bundles, or `hacs.json` — the **Release** workflow:
+When CI passes for a push to `main` and something users install has changed since the last release — anything in `custom_components/tasks/` apart from the panel's build tooling and committed bundles, or `hacs.json` — the **Release** workflow:
 
 1. bumps the version by 0.1 (in `const.py` and `manifest.json` together). Versions are `X.Y`, and after `.9` they roll over to the next whole number: 1.8 → 1.9 → 2.0.
 2. turns the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) into that version's notes
-3. tags the bare version, such as `1.9`, with no `v` prefix
-4. publishes a GitHub release with the same name and `tasks.zip` attached
+3. pushes the release commit and the bare version tag, such as `1.9` (no `v` prefix), together
+4. publishes a GitHub release with the same name and `tasks.zip` attached, both built from that tag
 
-Pushes that only touch dependencies, CI, tests or docs (including dependabot's pull requests and their rebuilt panel bundles) don't release on their own; they ship with the next release that has a user-facing change. To release one anyway, run the workflow by hand and pick **minor**.
+Pushes that only touch dependencies, CI, tests or docs (including dependabot's pull requests and their rebuilt panel bundles) don't release on their own; they ship with the next release that has a user-facing change. To release one anyway, run the workflow by hand and pick **minor**. To jump to the next whole number (1.6 → 2.0), pick **major**. Both refuse to run unless CI has passed on the commit being released.
 
-To jump to the next whole number (1.6 → 2.0), or to re-release the current version, run the workflow by hand from its **Run workflow** menu and pick **major** or **none**.
+If a release run fails after pushing its tag, re-run it to finish the release. To re-publish an existing release — say, to restore a missing or wrong `tasks.zip` — run the workflow by hand with **none** (and a **version**, if it isn't the current one): it rebuilds the zip and the notes from the release's tag, and warns if the zip it replaces didn't match.
 
 ## License
 

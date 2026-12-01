@@ -2,7 +2,6 @@
     "common": {
         "loading": "正在加载…",
         "none": "无",
-        "no_tasks": "未找到任务。",
         "ungrouped": "未分组",
         "cancel": "取消",
         "invalid_date": "输入的日期无效。"
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "已添加“{title}”。",
-            "admin_only": "只有管理员可以添加任务。"
+            "admin_only": "只有管理员可以添加任务。",
+            "default_title": "添加任务",
+            "editor_title": "标题（留空则不显示标题）",
+            "card_name": "Tasks：添加任务",
+            "card_description": "在仪表板上直接创建任务，使用 Tasks 面板的完整添加任务表单，包括触发类型、分组和可选字段"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "下次到期",
                 "actions": {
                     "edit": "编辑",
-                    "move": "移至分组",
-                    "remove": "移除"
+                    "move": "移至分组"
                 },
                 "alerts": {
                     "complete_success": "已将“{title}”标记为完成，并重新计算了下次到期日期。",
@@ -146,7 +148,6 @@
                     "remove_error": "无法移除任务。详情请查看控制台。"
                 },
                 "filter": {
-                    "search": "搜索任务…",
                     "templates": "浏览模板",
                     "export": "导出 CSV",
                     "clear": "清除筛选"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "取消",
                     "move": "移动"
+                },
+                "alerts": {
+                    "error": "无法移动任务。详情请查看控制台。"
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "搜索模板…",
                 "import_csv": "从 CSV 导入",
                 "choose_csv": "选择 CSV 文件",
-                "csv_hint": "列：title（必填）、description、interval_value、interval_type、last_performed（YYYY-MM-DD）、icon、group_id",
+                "csv_hint": "列：title（必填）、description、interval_value、interval_type、last_performed（YYYY-MM-DD）、icon、group_id、trigger_type（time、date、count、runtime）、anchor_date、active_months、count_entity_id、count_threshold、runtime_entity_id、runtime_threshold",
                 "csv_empty": "文件中没有可导入的行。",
                 "no_matches": "没有与搜索内容匹配的模板。",
                 "import_count": "{count, plural, other {导入 # 个任务}}",
@@ -317,6 +321,21 @@
                     "interval": "间隔",
                     "last_performed": "上次执行",
                     "group": "分组"
+                },
+                "csv_errors": {
+                    "empty_file": "文件为空。",
+                    "no_title_header": "标题行必须包含“title”列。",
+                    "missing_title": "第 {line} 行：缺少标题。",
+                    "invalid_trigger_type": "第 {line} 行：trigger_type“{value}”无效（可用 time、date、count 或 runtime）。",
+                    "invalid_interval_value": "第 {line} 行：interval_value“{value}”无效。",
+                    "invalid_interval_type": "第 {line} 行：interval_type“{value}”无效。",
+                    "invalid_last_performed": "第 {line} 行：last_performed 必须是 YYYY-MM-DD 格式的有效日期。",
+                    "invalid_anchor_date": "第 {line} 行：固定日期任务需要 anchor_date，且必须是 YYYY-MM-DD 格式的有效日期。",
+                    "invalid_active_months": "第 {line} 行：active_months 必须是 1 到 12 的月份数字。",
+                    "invalid_count_entity": "第 {line} 行：按使用次数的任务需要 count_entity_id，即开/关类实体，例如 switch.dishwasher。",
+                    "invalid_count_threshold": "第 {line} 行：count_threshold 必须是不小于 1 的整数。",
+                    "invalid_runtime_entity": "第 {line} 行：按运行时长的任务需要 runtime_entity_id，即传感器，例如 sensor.furnace_runtime。",
+                    "invalid_runtime_threshold": "第 {line} 行：runtime_threshold 必须是大于 0 的数字。"
                 }
             }
         },

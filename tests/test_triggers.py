@@ -119,7 +119,12 @@ async def test_runtime_trigger_delta_and_due(hass) -> None:
 
 
 async def test_runtime_trigger_external_reset(hass) -> None:
-    """A sensor value below the baseline counts from zero."""
+    """
+    A sensor value below the baseline counts no progress.
+
+    It is unconfirmed — a glitch, or a reset the runtime watcher commits
+    once a second low reading confirms it (see test_init).
+    """
     trigger = get_trigger("runtime")
     task = make_task(
         trigger_type="runtime",
@@ -129,7 +134,12 @@ async def test_runtime_trigger_external_reset(hass) -> None:
     )
 
     hass.states.async_set("sensor.pump_hours", "5")
-    assert trigger.delta(hass, task) == 5
+    assert trigger.delta(hass, task) == 0
+    assert trigger.is_due(hass, task) is False
+
+    # A mid-value glitch at or above the threshold must not read as due.
+    hass.states.async_set("sensor.pump_hours", "60")
+    assert trigger.delta(hass, task) == 0
     assert trigger.is_due(hass, task) is False
 
 
@@ -306,3 +316,38 @@ def test_out_of_range_stored_date_reads_as_unparseable() -> None:
     trigger = get_trigger("time")
     assert trigger.next_due(None, task) is None
     assert trigger.is_due(None, task) is True
+
+
+async def test_time_projection_chains_month_end(hass, freezer) -> None:
+    """Monthly from Jan 31: completing on Feb 28 makes the next due Mar 28."""
+    from datetime import date
+
+    freezer.move_to(dt_util.start_of_local_day(date(2026, 1, 15)))
+    trigger = get_trigger("time")
+    task = make_task(
+        interval_value=1,
+        interval_type="months",
+        last_performed=dt_util.start_of_local_day(date(2025, 12, 31)).isoformat(),
+    )
+    horizon = dt_util.now() + timedelta(days=365)
+    projected = [d.date() for d in trigger.upcoming(hass, task, horizon, 3)]
+    assert projected == [date(2026, 1, 31), date(2026, 2, 28), date(2026, 3, 28)]
+
+    # ...which is exactly what completing on each due date produces.
+    task.last_performed = dt_util.start_of_local_day(date(2026, 2, 28)).isoformat()
+    assert trigger.next_due(hass, task).date() == date(2026, 3, 28)
+
+
+async def test_stored_midnight_keeps_its_date_after_time_zone_change(hass) -> None:
+    """A date written in one zone reads as the same date after a move west."""
+    from datetime import date
+
+    from custom_components.tasks.datetime_utils import parse_local_datetime
+
+    await hass.config.async_set_time_zone("America/New_York")
+    parsed = parse_local_datetime("2026-03-10T00:00:00+01:00")
+    assert parsed.date() == date(2026, 3, 10)
+    assert parsed == dt_util.start_of_local_day(date(2026, 3, 10))
+
+    # A non-midnight value is still an instant: 03:00Z is 22:00 the day before.
+    assert parse_local_datetime("2026-03-10T03:00:00+00:00").date() == date(2026, 3, 9)

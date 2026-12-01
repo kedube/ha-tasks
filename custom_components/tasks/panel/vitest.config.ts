@@ -10,5 +10,9 @@ export default defineConfig({
         // A DST-observing zone so the date math tests exercise the 23/25-hour
         // day transitions.
         env: { TZ: 'America/Los_Angeles' },
+        // Child processes, not worker threads: tests/timezone.test.ts
+        // switches process.env.TZ at runtime, which only takes effect in a
+        // process's main thread.
+        pool: 'forks',
     },
 });

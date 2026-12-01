@@ -2,7 +2,6 @@
     "common": {
         "loading": "Wird geladen...",
         "none": "Keine",
-        "no_tasks": "Keine Aufgaben gefunden.",
         "ungrouped": "Ohne Gruppe",
         "cancel": "Abbrechen",
         "invalid_date": "Ungültiges Datum eingegeben."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" wurde hinzugefügt.",
-            "admin_only": "Nur Administratoren können Aufgaben hinzufügen."
+            "admin_only": "Nur Administratoren können Aufgaben hinzufügen.",
+            "default_title": "Aufgabe hinzufügen",
+            "editor_title": "Titel (leer lassen für keinen Titel)",
+            "card_name": "Tasks: Aufgabe hinzufügen",
+            "card_description": "Aufgaben direkt im Dashboard anlegen – mit dem vollständigen Formular des Tasks-Panels, inklusive Auslösertypen, Gruppen und optionaler Felder"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Nächste Fälligkeit",
                 "actions": {
                     "edit": "Bearbeiten",
-                    "move": "In Gruppe verschieben",
-                    "remove": "Entfernen"
+                    "move": "In Gruppe verschieben"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" wurde als erledigt markiert. Das nächste Fälligkeitsdatum wurde neu berechnet.",
@@ -146,7 +148,6 @@
                     "remove_error": "Aufgabe konnte nicht entfernt werden. Details in der Konsole."
                 },
                 "filter": {
-                    "search": "Aufgaben durchsuchen...",
                     "templates": "Vorlagen durchsuchen",
                     "export": "CSV exportieren",
                     "clear": "Filter zurücksetzen"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Abbrechen",
                     "move": "Verschieben"
+                },
+                "alerts": {
+                    "error": "Aufgabe konnte nicht verschoben werden. Details in der Konsole."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Vorlagen durchsuchen...",
                 "import_csv": "Aus CSV importieren",
                 "choose_csv": "CSV-Datei auswählen",
-                "csv_hint": "Spalten: title (erforderlich), description, interval_value, interval_type, last_performed (JJJJ-MM-TT), icon, group_id",
+                "csv_hint": "Spalten: title (erforderlich), description, interval_value, interval_type, last_performed (JJJJ-MM-TT), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Keine importierbaren Zeilen in der Datei gefunden.",
                 "no_matches": "Keine Vorlagen entsprechen deiner Suche.",
                 "import_count": "{count, plural, one {1 Aufgabe importieren} other {# Aufgaben importieren}}",
@@ -317,6 +321,21 @@
                     "interval": "Intervall",
                     "last_performed": "Zuletzt erledigt",
                     "group": "Gruppe"
+                },
+                "csv_errors": {
+                    "empty_file": "Die Datei ist leer.",
+                    "no_title_header": "Die Kopfzeile muss eine Spalte \"title\" enthalten.",
+                    "missing_title": "Zeile {line}: Titel fehlt.",
+                    "invalid_trigger_type": "Zeile {line}: ungültiger trigger_type \"{value}\" (erlaubt: time, date, count, runtime).",
+                    "invalid_interval_value": "Zeile {line}: ungültiger interval_value \"{value}\".",
+                    "invalid_interval_type": "Zeile {line}: ungültiger interval_type \"{value}\".",
+                    "invalid_last_performed": "Zeile {line}: last_performed muss ein gültiges Datum im Format JJJJ-MM-TT sein.",
+                    "invalid_anchor_date": "Zeile {line}: Eine Aufgabe mit festem Datum braucht anchor_date als gültiges Datum im Format JJJJ-MM-TT.",
+                    "invalid_active_months": "Zeile {line}: active_months müssen Monatszahlen von 1 bis 12 sein.",
+                    "invalid_count_entity": "Zeile {line}: Eine zählerbasierte Aufgabe braucht count_entity_id, eine Ein/Aus-Entität wie switch.dishwasher.",
+                    "invalid_count_threshold": "Zeile {line}: count_threshold muss eine ganze Zahl von mindestens 1 sein.",
+                    "invalid_runtime_entity": "Zeile {line}: Eine laufzeitbasierte Aufgabe braucht runtime_entity_id, einen Sensor wie sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Zeile {line}: runtime_threshold muss eine Zahl größer als 0 sein."
                 }
             }
         },

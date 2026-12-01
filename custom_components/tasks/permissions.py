@@ -68,7 +68,7 @@ async def async_require_admin(hass: HomeAssistant, context: Context | None) -> N
 
 
 async def async_require_entity_control(
-    hass: HomeAssistant, context: Context | None, entity_id: str
+    hass: HomeAssistant, context: Context | None, entity_id: str | None
 ) -> None:
     """Reject a call by a user without control permission on the entity."""
     user = await _async_context_user(hass, context)
