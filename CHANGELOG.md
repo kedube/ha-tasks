@@ -4,7 +4,7 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
-## Unreleased
+## 3.2 — 2026-12-01
 
 - Fixed: when the browser's time zone was ahead of Home Assistant's (for
   example Home Assistant set to UTC and the browser in Europe), every save in
