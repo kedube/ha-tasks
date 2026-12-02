@@ -42,5 +42,28 @@
       "title": "Meldingsservice voor \"{title}\" ontbreekt",
       "description": "De taak \"{title}\" verstuurt meldingen via `{service}`, maar die service is niet beschikbaar. Meldingen voor deze taak zullen mislukken totdat de service terugkeert of de taak wordt aangepast om een andere meldingsservice te gebruiken."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "{title} moet nu gedaan worden."
+    },
+    "notification_due_soon": {
+      "message": "{title} moet over {days} dag(en) gedaan worden."
+    },
+    "notification_overdue": {
+      "message": "{title} is te laat."
+    },
+    "notification_manual": {
+      "message": "Melding voor {title} verzonden."
+    },
+    "notification_action_complete": {
+      "message": "Markeren als voltooid"
+    },
+    "notification_action_snooze": {
+      "message": "Uitstellen"
+    },
+    "notification_action_open": {
+      "message": "Openen"
+    }
   }
 }

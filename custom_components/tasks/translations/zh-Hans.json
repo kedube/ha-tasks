@@ -42,5 +42,28 @@
       "title": "“{title}”的通知服务不存在",
       "description": "任务“{title}”通过 `{service}` 发送通知，但该服务不可用。在该服务恢复或任务改为使用其他通知服务之前，此任务的通知将会发送失败。"
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "{title} 已到期。"
+    },
+    "notification_due_soon": {
+      "message": "{title} 将在 {days} 天后到期。"
+    },
+    "notification_overdue": {
+      "message": "{title} 已逾期。"
+    },
+    "notification_manual": {
+      "message": "已发送 {title} 的通知。"
+    },
+    "notification_action_complete": {
+      "message": "标记为完成"
+    },
+    "notification_action_snooze": {
+      "message": "稍后提醒"
+    },
+    "notification_action_open": {
+      "message": "打开"
+    }
   }
 }

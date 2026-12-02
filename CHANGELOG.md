@@ -4,6 +4,50 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
+## 3.2 — 2026-12-01
+
+- Fixed: when the browser's time zone was ahead of Home Assistant's (for
+  example Home Assistant set to UTC and the browser in Europe), every save in
+  the edit dialog moved a task's "last performed" date back a day, even if
+  only the title changed. Dates picked when adding a task or in a CSV import
+  landed a day early the same way.
+- Fixed: saving the edit dialog undid a completion, or a label or area change
+  made in the entity settings, that happened while the dialog was open. It
+  now saves only what you changed.
+- Fixed: when a runtime task's sensor reset (a replaced device, or a utility
+  meter starting a new cycle), progress dropped back to zero once the sensor
+  passed its old value, so the task came due late. Progress made before the
+  reset now carries over, and a single low reading is ignored as a glitch.
+- Fixed: a panel left open, such as on a wall tablet, kept yesterday's
+  statuses past midnight and didn't show tasks falling due. It now refreshes
+  at midnight, when a task falls due, and after a reconnect.
+- Fixed: a label filter whose label was no longer on any task left an empty
+  list with no way to clear it.
+- Fixed: the calendar projected month-end tasks on the wrong day (a monthly
+  task due Jan 31 showed Mar 31 instead of Mar 28).
+- Fixed: CSV import accepted impossible dates such as 2026-02-30 (they became
+  March 2), and exported values starting with `=`, `+`, `-`, or `@` came back
+  with a stray apostrophe. CSV files now keep count-, runtime-, and
+  date-based schedules; older files still import.
+- Fixed: the task list could show a different area from the edit dialog after
+  the area was changed in the entity settings.
+- Fixed: changing Home Assistant's time zone could move stored dates a day
+  earlier.
+- Fixed: the "Clean garbage disposal" template had a blank icon, the Add Task
+  card's title couldn't be cleared, and a failed move showed no error.
+- Changed: notification text and buttons follow Home Assistant's language.
+- Changed: a notification's **Mark complete** and **Snooze** buttons only work
+  for people who can control the task, so a read-only user's phone can't
+  act on it.
+- Changed: `tasks.send_task_notification` now fails with an error when the
+  notification can't be sent, and `tasks.increment_count` /
+  `tasks.reset_count` fail on tasks that aren't count-based. Renaming a group
+  that doesn't exist fails instead of creating a new one.
+- Changed: completion history stays in date order, so a backdated completion
+  appears in its place rather than as the newest entry.
+- Changed: diagnostics now redact a task's notify target, which often
+  contains a person's name.
+
 ## 3.1 — 2026-11-17
 
 - Fixed: a task given a far-future date (such as a `performed_date` of

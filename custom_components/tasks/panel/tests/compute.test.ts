@@ -4,6 +4,7 @@ import {
     Debouncer,
     attentionByGroup,
     bucketTasksByStatus,
+    calendarDateInZone,
     computeDueProgress,
     computeTaskSchedule,
     displayBucket,
@@ -13,7 +14,11 @@ import {
     formatTimeInterval,
     formatTriggerInterval,
     isDatedTrigger,
+    labelIdsInUse,
+    msUntilNextRefresh,
+    nextMidnightInZone,
     parseStoredDate,
+    pruneSelectedLabels,
     sectionTasksByGroup,
 } from '../src/compute';
 import type { TaskStatus } from '../src/compute';
@@ -106,6 +111,22 @@ describe('computeTaskSchedule', () => {
         expect(schedule.completedToday).toBe(true);
     });
 
+    it('accepts an already-resolved calendar date for today', () => {
+        const schedule = computeTaskSchedule(
+            baseTask({ last_performed: '2026-08-21T00:00:00-07:00' }),
+            14,
+            '2026-08-21',
+        );
+        expect(schedule.daysUntilDue).toBe(10);
+        expect(schedule.completedToday).toBe(true);
+    });
+
+    it('rolls over with the date it is given (no cached notion of today)', () => {
+        const task = baseTask({ last_performed: '2026-08-21T00:00:00-07:00' });
+        expect(computeTaskSchedule(task, 14, '2026-08-22').completedToday).toBe(false);
+        expect(computeTaskSchedule(task, 14, '2026-08-22').daysUntilDue).toBe(9);
+    });
+
     it('counts days correctly across a DST fall-back transition', () => {
         // US DST ends Nov 1 2026: the Oct 31 -> Nov 3 span is 73 hours, and
         // ceil(73/24) would report 4 days for a task due in 3.
@@ -115,6 +136,48 @@ describe('computeTaskSchedule', () => {
             new Date(2026, 9, 31),
         );
         expect(schedule.daysUntilDue).toBe(3);
+    });
+});
+
+describe('time zone helpers', () => {
+    it("reads an instant's calendar date in a given zone", () => {
+        const instant = new Date(Date.UTC(2026, 11, 1, 3)); // 03:00 UTC Dec 1
+        expect(calendarDateInZone(instant, 'America/New_York')).toBe('2026-11-30');
+        expect(calendarDateInZone(instant, 'Europe/Berlin')).toBe('2026-12-01');
+        expect(calendarDateInZone(instant, 'UTC')).toBe('2026-12-01');
+    });
+
+    it("falls back to the browser's zone without a valid zone", () => {
+        const local = new Date(2026, 7, 21, 23, 30);
+        expect(calendarDateInZone(local)).toBe('2026-08-21');
+        expect(calendarDateInZone(local, 'Not/AZone')).toBe('2026-08-21');
+    });
+
+    it('finds the next local midnight in a zone', () => {
+        const now = new Date(Date.UTC(2026, 10, 30, 20)); // 15:00 in New York
+        expect(nextMidnightInZone(now, 'America/New_York').toISOString()).toBe('2026-12-01T05:00:00.000Z');
+        expect(nextMidnightInZone(now, 'Europe/Berlin').toISOString()).toBe('2026-11-30T23:00:00.000Z');
+    });
+
+    it('lands on midnight across DST changes', () => {
+        // US DST starts Mar 8 2026 (02:00) and ends Nov 1 2026 (02:00).
+        expect(nextMidnightInZone(new Date(Date.UTC(2026, 2, 7, 17)), 'America/New_York').toISOString())
+            .toBe('2026-03-08T05:00:00.000Z');
+        expect(nextMidnightInZone(new Date(Date.UTC(2026, 2, 8, 17)), 'America/New_York').toISOString())
+            .toBe('2026-03-09T04:00:00.000Z');
+        expect(nextMidnightInZone(new Date(Date.UTC(2026, 10, 1, 17)), 'America/New_York').toISOString())
+            .toBe('2026-11-02T05:00:00.000Z');
+    });
+
+    it('schedules the refresh for the next midnight, or an earlier next_due', () => {
+        const now = new Date(Date.UTC(2026, 10, 30, 20)); // 15:00 in New York
+        const midnight = Date.UTC(2026, 11, 1, 5) - now.getTime();
+        expect(msUntilNextRefresh([], now, 'America/New_York')).toBe(midnight + 1000);
+
+        const soon = baseTask({ next_due: '2026-11-30T16:00:00-05:00' }); // 21:00 UTC
+        const past = baseTask({ next_due: '2026-11-29T00:00:00-05:00' });
+        const undated = baseTask({ trigger_type: 'count', next_due: null });
+        expect(msUntilNextRefresh([past, soon, undated], now, 'America/New_York')).toBe(60 * 60 * 1000 + 1000);
     });
 });
 
@@ -228,6 +291,31 @@ describe('filterTasks group matching', () => {
             baseTask({ id: 'g2', title: 'Task B', group_id: 'Garage' }),
         ];
         expect(filterTasks(tasks, registry, 'kitchen', []).map((t) => t.id)).toEqual(['g1']);
+    });
+});
+
+describe('label filter selection', () => {
+    const registry = [
+        { entity_id: 'binary_sensor.a', unique_id: 'tasks_a', platform: 'tasks', labels: ['kitchen', 'weekly'] },
+        { entity_id: 'binary_sensor.b', unique_id: 'tasks_b', platform: 'tasks', labels: [] },
+        { entity_id: 'light.x', unique_id: 'other', platform: 'hue', labels: ['lights'] },
+    ];
+
+    it("collects the labels on the tasks' entities only", () => {
+        const used = labelIdsInUse([baseTask({ id: 'tasks_a' }), baseTask({ id: 'tasks_b' })], registry);
+        expect([...used].sort()).toEqual(['kitchen', 'weekly']);
+    });
+
+    it('drops a selected label no task carries anymore', () => {
+        // The last "kitchen" task lost its label: the filter must not keep
+        // emptying the list behind a chip that's no longer shown.
+        expect(pruneSelectedLabels(['kitchen', 'weekly'], new Set(['weekly']))).toEqual(['weekly']);
+        expect(pruneSelectedLabels(['kitchen'], new Set())).toEqual([]);
+    });
+
+    it('keeps the same selection when every label is still in use', () => {
+        const selected = ['kitchen'];
+        expect(pruneSelectedLabels(selected, new Set(['kitchen', 'weekly']))).toBe(selected);
     });
 });
 
@@ -366,6 +454,8 @@ describe('computeDueProgress', () => {
         const task = baseTask();
         const progress = computeDueProgress(task, computeTaskSchedule(task, 14, TODAY), TODAY);
         expect(progress).toBeCloseTo(20 / 30, 2);
+        expect(computeDueProgress(task, computeTaskSchedule(task, 14, '2026-08-21'), '2026-08-21'))
+            .toBeCloseTo(20 / 30, 2);
     });
 
     it('is full for a due task', () => {

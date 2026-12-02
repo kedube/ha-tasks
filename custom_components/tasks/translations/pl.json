@@ -42,5 +42,28 @@
       "title": "Brak usługi powiadomień dla \"{title}\"",
       "description": "Zadanie \"{title}\" wysyła powiadomienia przez `{service}`, ale ta usługa jest niedostępna. Powiadomienia dla tego zadania będą kończyć się niepowodzeniem, dopóki usługa nie wróci lub zadanie nie zostanie zaktualizowane, aby używać innej usługi powiadomień."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "Zadanie {title} jest do wykonania."
+    },
+    "notification_due_soon": {
+      "message": "Zadanie {title} jest do wykonania za {days} dni."
+    },
+    "notification_overdue": {
+      "message": "Zadanie {title} jest zaległe."
+    },
+    "notification_manual": {
+      "message": "Wysłano powiadomienie dla {title}."
+    },
+    "notification_action_complete": {
+      "message": "Oznacz jako wykonane"
+    },
+    "notification_action_snooze": {
+      "message": "Odłóż"
+    },
+    "notification_action_open": {
+      "message": "Otwórz"
+    }
   }
 }

@@ -1,11 +1,19 @@
 name: Rebuild panel bundle
 
 # Dependabot bumps the panel's npm dependencies but cannot rebuild the
-# committed dist/main.js, so CI's bundle drift check would fail its PRs.
-# This workflow rebuilds the bundle on dependabot's branch and pushes the
-# result. Note: the push uses GITHUB_TOKEN, which does not retrigger CI on
-# the new commit — re-run CI from the PR (or push an empty commit) if you
-# need fresh checks on the rebuilt bundle before merging.
+# committed dist/ bundles, so CI's bundle drift check would fail its PRs.
+# This workflow rebuilds them and pushes the result to dependabot's branch.
+#
+# The freshly bumped npm code runs only in the `build` job, which has a
+# read-only token that isn't left on disk, and installs with --ignore-scripts
+# (esbuild runs through its JS launcher without its install script). The
+# `commit` job holds the write token but never runs npm: it copies the built
+# files in, commits and pushes.
+#
+# A push made with GITHUB_TOKEN starts no workflows, and re-running the PR's
+# earlier CI run would only re-test the commit it first ran on. So after
+# pushing, the commit job dispatches CI on the branch, which gives the
+# rebuilt head commit its own checks.
 
 on:
   pull_request:
@@ -13,28 +21,30 @@ on:
       - custom_components/tasks/panel/package.json
       - custom_components/tasks/panel/package-lock.json
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: rebuild-panel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  rebuild:
-    name: Rebuild dist on dependabot PR
+  build:
+    name: Build dist on dependabot PR
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     defaults:
       run:
         working-directory: custom_components/tasks/panel
 
     steps:
-      - name: Check out PR branch
+      - name: Check out PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -44,7 +54,7 @@ jobs:
           cache-dependency-path: custom_components/tasks/panel/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Type check
         run: npx tsc --noEmit
@@ -52,14 +62,71 @@ jobs:
       - name: Build bundle
         run: npm run build
 
-      - name: Commit rebuilt bundle
+      - name: Upload bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: panel-dist
+          path: custom_components/tasks/panel/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    name: Commit rebuilt dist
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the rebuilt bundle to dependabot's branch
+      actions: write # dispatch CI on the branch afterwards
+
+    steps:
+      - name: Check out PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - name: Download bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: panel-dist
+          path: ${{ runner.temp }}/panel-dist
+
+      - name: Commit and push rebuilt bundle
+        id: push
+        env:
+          BUILT: ${{ runner.temp }}/panel-dist
+          BUILT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if git diff --quiet -- dist/; then
+          # Commit only onto the commit the bundle was built from; if
+          # dependabot has pushed since, the run for that push takes over.
+          if [ "$(git rev-parse HEAD)" != "$BUILT_SHA" ]; then
+            echo "Branch moved past $BUILT_SHA; leaving it to the newer run."
+            exit 0
+          fi
+          # The artifact came out of the job that ran npm code: accept only
+          # plain top-level .js bundles.
+          unexpected="$(find "$BUILT" -mindepth 1 ! \( -type f -name '*.js' ! -path "$BUILT/*/*" \))"
+          if [ -n "$unexpected" ]; then
+            echo "::error::Unexpected entries in the built bundle:"
+            echo "$unexpected"
+            exit 1
+          fi
+          dist=custom_components/tasks/panel/dist
+          rm -rf -- "$dist"
+          mkdir -p -- "$dist"
+          cp -- "$BUILT"/*.js "$dist"/
+          git add -A -- "$dist"
+          if git diff --cached --quiet; then
             echo "Bundle unchanged; nothing to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/
           git commit -m "chore: rebuild panel bundle for dependency bump"
-          git push
+          git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run CI on the rebuilt commit
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_HEAD_REF"

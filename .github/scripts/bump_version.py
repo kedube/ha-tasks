@@ -5,6 +5,10 @@ Versions are MAJOR.MINOR with a single-digit minor, so every release steps by
 0.1 and rolls over to the next major after .9 (0.9 -> 1.0, 1.9 -> 2.0).
 Three-part versions from before this scheme (1.5.27) are still read; the
 patch part is dropped on the next bump (1.5.27 -> 1.6).
+
+Both files are read and checked before either is written: a missing version
+field, or const.py and manifest.json disagreeing, fails without touching
+anything.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ def next_version(major: int, minor: int, bump: str) -> str:
 
 
 def main() -> int:
-    """Update const.py in place and print the resulting version."""
+    """Update const.py and manifest.json and print the resulting version."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--bump",
@@ -52,21 +56,28 @@ def main() -> int:
         msg = f"Could not locate VERSION in {CONST_PATH}"
         raise ValueError(msg)
 
+    manifest_text = MANIFEST_PATH.read_text(encoding="utf-8")
+    manifest_matches = MANIFEST_VERSION_RE.findall(manifest_text)
+    if len(manifest_matches) != 1:
+        msg = f"Expected one version field in {MANIFEST_PATH}"
+        raise ValueError(msg)
+    if manifest_matches[0][1] != match[2]:
+        msg = (
+            f"{CONST_PATH} has version {match[2]} but {MANIFEST_PATH} has "
+            f"{manifest_matches[0][1]}; make them agree before releasing"
+        )
+        raise ValueError(msg)
+
     if args.print_current:
         print(match[2])
         return 0
 
     new_version = next_version(int(match[3]), int(match[4]), args.bump)
     updated = VERSION_RE.sub(rf"\g<1>{new_version}\g<5>", text, count=1)
-    CONST_PATH.write_text(updated, encoding="utf-8")
-
-    manifest_text = MANIFEST_PATH.read_text(encoding="utf-8")
-    manifest_updated, replacements = MANIFEST_VERSION_RE.subn(
+    manifest_updated = MANIFEST_VERSION_RE.sub(
         rf"\g<1>{new_version}\g<3>", manifest_text, count=1
     )
-    if replacements != 1:
-        msg = f"Could not locate the version field in {MANIFEST_PATH}"
-        raise ValueError(msg)
+    CONST_PATH.write_text(updated, encoding="utf-8")
     MANIFEST_PATH.write_text(manifest_updated, encoding="utf-8")
 
     print(new_version)

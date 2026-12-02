@@ -128,7 +128,7 @@ A task's trigger type decides when it comes due:
   - A due date that falls out of season moves to the start of the next season.
   - The task is never flagged as due, and sends no due or overdue notifications, outside its months.
 - **Count-based** tasks count each time a device turns on, such as "descale the coffee machine every 60 brews". Pick something that switches on and off, such as a switch, light, or binary sensor; the panel only offers those. The panel shows progress as `current / target`, and the count can also be changed with a [service call](#services).
-- **Runtime-based** tasks watch a number that keeps growing, such as hours of runtime or liters used. If the sensor resets to a lower value, the task starts counting again from there.
+- **Runtime-based** tasks watch a number that keeps growing, such as hours of runtime or liters used. If the sensor resets to a lower value, such as a replaced device or a utility meter starting a new cycle, the task keeps the progress it had made and carries on counting from the new value. A single low reading followed by a normal one is treated as a glitch and ignored.
 
 ### Task fields
 
@@ -169,27 +169,33 @@ Turn on notifications in the **Notifications** section of a task's settings:
 - **Time of day:** when the reminder is sent (default 09:00).
 - **Open URL:** a link for the notification's **Open** button, such as the appliance manual.
 
-A task sends at most one notification of each kind per day. On the Home Assistant companion apps, notifications have **Mark complete** and **Snooze** buttons. Snooze silences the task for a day; use [`tasks.snooze_task`](#taskssnooze_task) for longer. Checking a task off clears its notification on the phone. To try a task's notification right away, use **Send test notification** when editing the task.
+A task sends at most one notification of each kind per day, in Home Assistant's language. On the Home Assistant companion apps, notifications have **Mark complete** and **Snooze** buttons. The buttons only work for people who can control the task, so a read-only user's phone can show the notification but can't act on it. Snooze silences the task for a day; use [`tasks.snooze_task`](#taskssnooze_task) for longer. Checking a task off clears its notification on the phone. To try a task's notification right away, use **Send test notification** when editing the task.
 
 ### Templates and CSV import/export
 
 - **Browse templates** opens a searchable library of 90+ common tasks, each with a sensible schedule and icon. The areas covered are HVAC, plumbing, electrical, appliances, interior, exterior, yard, safety, and vehicles. Picking one opens the add-task form filled in, so you can adjust it before saving. Template text is in English; category names follow your language.
-- **Import from CSV** (in the template dialog) adds many tasks at once from a spreadsheet saved as `.csv`. The file needs a header row with these columns:
+- **Import from CSV** (in the template dialog) adds many tasks at once from a spreadsheet saved as `.csv`. The file needs a header row. Only `title` is required; leave out any column you don't use:
   - `title` (required)
   - `description`
-  - `interval_value` (default 30)
-  - `interval_type`: `days`, `weeks`, `months`, or `years` (default `days`)
-  - `last_performed`: `YYYY-MM-DD` (default today)
+  - `trigger_type`: `time`, `date`, `count`, or `runtime` (default `time`)
+  - `interval_value` (default 30) and `interval_type`: `days`, `weeks`, `months`, or `years` (default `days`), for time-based and fixed-date tasks
+  - `last_performed`: `YYYY-MM-DD` (default today; on a fixed-date task, blank leaves the anchor date pending, as in the add form)
+  - `anchor_date`: `YYYY-MM-DD`, required for fixed-date tasks
+  - `active_months`: month numbers separated by spaces, such as `4 5 10`, for seasonal time-based tasks
+  - `count_entity_id` and `count_threshold`, required for count-based tasks: something that switches on and off, and a whole number of at least 1
+  - `runtime_entity_id` and `runtime_threshold`, required for runtime-based tasks: a sensor, and a number above 0
   - `icon`
   - `group_id`
 
-  You'll see a preview before anything is added. Lines with problems are skipped and listed.
-- **Export CSV** saves all tasks as `tasks.csv` with the same columns, ready to import again. Count- and runtime-based schedules aren't in the CSV format, so those tasks come back as time-based.
+  You'll see a preview before anything is added. Lines with problems, such as a date that doesn't exist, are skipped and listed. Files without the trigger columns still import, as time-based tasks.
+- **Export CSV** saves all tasks as `tasks.csv` with all of these columns, ready to import again: every trigger type comes back with its settings. Notification settings, labels, tags, and areas aren't in the CSV format. A value that a spreadsheet would run as a formula (one starting with `=`, `+`, `-`, or `@`) is saved with a leading `'` so it stays plain text; importing removes the `'` again.
 
 ```csv
-title,description,interval_value,interval_type,last_performed,icon,group_id
-Replace HVAC filter,MERV 13,90,days,2026-01-15,mdi:air-filter,HVAC
-Clean gutters,Front and back,6,months,,mdi:home-roof,Exterior
+title,description,trigger_type,interval_value,interval_type,last_performed,anchor_date,count_entity_id,count_threshold,icon,group_id
+Replace HVAC filter,MERV 13,time,90,days,2026-01-15,,,,mdi:air-filter,HVAC
+Clean gutters,Front and back,time,6,months,,,,,mdi:home-roof,Exterior
+Winterize sprinklers,,date,1,years,,2026-10-15,,,mdi:sprinkler,Yard
+Descale coffee machine,,count,,,,,switch.coffee_machine,60,mdi:coffee-maker,Kitchen
 ```
 
 ### NFC tags
@@ -273,7 +279,7 @@ A task's attributes depend on its trigger type:
 
 ### Completion history
 
-Each task keeps a history of completions, however they happen: the panel, the to-do list, a notification, a tag scan, or a service call. Each entry records the date, the time, and an optional note.
+Each task keeps a history of completions, however they happen: the panel, the to-do list, a notification, a tag scan, or a service call. Each entry records the date, the time, and an optional note. History is kept in date order, so a backdated completion shows up in its place rather than as the newest entry.
 
 - The panel shows recent entries in a task's details.
 - The edit dialog shows the full history.
@@ -303,7 +309,7 @@ data:
 
 ### `tasks.increment_count`
 
-Adds one use to a count-based task (admins only). This is useful when what you want to count isn't a single device turning on.
+Adds one use to a count-based task (admins only). This is useful when what you want to count isn't a single device turning on. The call fails with an error on a task that isn't count-based.
 
 ```yaml
 action: tasks.increment_count
@@ -313,7 +319,7 @@ data:
 
 ### `tasks.reset_count`
 
-Resets a count-based task to zero **without** marking it done (admins only).
+Resets a count-based task to zero **without** marking it done (admins only). The call fails with an error on a task that isn't count-based.
 
 ```yaml
 action: tasks.reset_count
@@ -334,7 +340,7 @@ data:
 
 ### `tasks.send_task_notification`
 
-Sends the task's notification right away, whether or not it's due or snoozed. Handy for testing.
+Sends the task's notification right away, whether or not it's due or snoozed. Handy for testing. The call fails with an error if the notification can't be sent, for example because the notify service doesn't exist.
 
 ```yaml
 action: tasks.send_task_notification

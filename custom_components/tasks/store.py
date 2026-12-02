@@ -1,5 +1,6 @@
 """Store Tasks configuration."""
 
+import bisect
 import logging
 import math
 import uuid
@@ -379,6 +380,14 @@ class TaskStore:
         )
         recent = task.history[-history_limit:] if history_limit else task.history
         data["history"] = [dict(entry) for entry in recent]
+        # The entity registry owns the area once the entity exists: a user can
+        # change it in the entity settings, which never touches the task, and
+        # the panel list and edit form must agree on what they show.
+        entity_id = self._entity_id_for(task.id)
+        if entity_id is not None:
+            registry_entry = entity_registry.async_get(self.hass).async_get(entity_id)
+            if registry_entry is not None:
+                data["area_id"] = registry_entry.area_id
         trigger = get_trigger(task.trigger_type)
         next_due = trigger.next_due(self.hass, task)
         progress = trigger.progress(self.hass, task)
@@ -477,6 +486,10 @@ class TaskStore:
 
         if old_normalized == new_normalized:
             return
+
+        if old_normalized not in self._groups:
+            msg = f'No group named "{old_normalized}".'
+            raise RuntimeError(msg)
 
         if new_normalized in self._groups:
             msg = f'A group named "{new_normalized}" already exists.'
@@ -615,8 +628,12 @@ class TaskStore:
 
     def _apply_completion(
         self, task_id: str, performed_date: datetime | None, note: str | None = None
-    ) -> Task:
-        """Mutate one task's completion state without saving or announcing."""
+    ) -> tuple[Task, dict]:
+        """
+        Mutate one task's completion state without saving or announcing.
+
+        Returns the task and the history entry recorded for this completion.
+        """
         task = self._tasks.get(task_id)
         if task is None:
             msg = "Task not found."
@@ -629,20 +646,25 @@ class TaskStore:
         get_trigger(task.trigger_type).on_complete(self.hass, task)
         # recorded_at keeps the actual completion moment distinguishable from
         # a back-dated performed date.
-        task.history.append(
-            {
-                "performed": performed.date().isoformat(),
-                "recorded_at": dt_util.now().isoformat(),
-                "note": note or None,
-            }
+        entry = {
+            "performed": performed.date().isoformat(),
+            "recorded_at": dt_util.now().isoformat(),
+            "note": note or None,
+        }
+        # History stays in performed-date order (newest last) even when a
+        # back-dated completion is logged after later ones — the panel shows
+        # the tail as the most recent entries, and the cap drops the oldest.
+        # Same-day entries keep their recording order (bisect_right).
+        index = bisect.bisect_right(
+            [existing["performed"] for existing in task.history], entry["performed"]
         )
+        task.history.insert(index, entry)
         if self._max_history_entries > 0:
             del task.history[: -self._max_history_entries]
-        return task
+        return task, entry
 
-    def _fire_completed_event(self, task: Task) -> None:
+    def _fire_completed_event(self, task: Task, entry: dict) -> None:
         """Announce a completion on the event bus for automations."""
-        entry = task.history[-1] if task.history else {}
         self.hass.bus.async_fire(
             const.EVENT_TASK_COMPLETED,
             {
@@ -659,9 +681,9 @@ class TaskStore:
         note: str | None = None,
     ) -> None:
         """Mark a task complete: update last_performed, apply trigger effects."""
-        task = self._apply_completion(task_id, performed_date, note)
+        task, entry = self._apply_completion(task_id, performed_date, note)
         self._save()
-        self._fire_completed_event(task)
+        self._fire_completed_event(task, entry)
         self._notify_updated(task_id)
 
     def complete_tasks(self, task_ids: list[str]) -> None:
@@ -681,8 +703,8 @@ class TaskStore:
             return
 
         self._save()
-        for task in completed:
-            self._fire_completed_event(task)
+        for task, entry in completed:
+            self._fire_completed_event(task, entry)
             async_dispatcher_send(self.hass, const.signal_task_updated(task.id))
         async_dispatcher_send(self.hass, const.SIGNAL_TASKS_CHANGED)
 
@@ -704,9 +726,7 @@ class TaskStore:
             msg = "Task not found."
             raise RuntimeError(msg)
 
-        if task.trigger_type != "count":
-            return
-
+        self._require_count_task(task)
         task.current_count += 1
         self._save()
         self._notify_updated(task_id)
@@ -718,9 +738,22 @@ class TaskStore:
             msg = "Task not found."
             raise RuntimeError(msg)
 
+        self._require_count_task(task)
         task.current_count = 0
         self._save()
         self._notify_updated(task_id)
+
+    @staticmethod
+    def _require_count_task(task: Task) -> None:
+        """
+        Reject a counter change on a task that has no counter.
+
+        A silent no-op hid automation mistakes (e.g. increment_count aimed at
+        the wrong task); mark_overdue already fails loudly the same way.
+        """
+        if task.trigger_type != "count":
+            msg = f'Task "{task.title}" is not count-based.'
+            raise RuntimeError(msg)
 
     def update_notification_state(self, task_id: str, **updates: str | None) -> None:
         """

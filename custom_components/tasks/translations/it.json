@@ -42,5 +42,28 @@
       "title": "Servizio di notifica per \"{title}\" mancante",
       "description": "L'attività \"{title}\" invia notifiche tramite `{service}`, ma quel servizio non è disponibile. Le notifiche per questa attività non funzioneranno finché il servizio non tornerà disponibile o l'attività non verrà aggiornata per usare un altro servizio di notifica."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "L'attività {title} è in scadenza."
+    },
+    "notification_due_soon": {
+      "message": "L'attività {title} scade tra {days} giorno/i."
+    },
+    "notification_overdue": {
+      "message": "L'attività {title} è scaduta."
+    },
+    "notification_manual": {
+      "message": "Notifica inviata per {title}."
+    },
+    "notification_action_complete": {
+      "message": "Segna come completata"
+    },
+    "notification_action_snooze": {
+      "message": "Posticipa"
+    },
+    "notification_action_open": {
+      "message": "Apri"
+    }
   }
 }

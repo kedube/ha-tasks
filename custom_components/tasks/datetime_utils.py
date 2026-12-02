@@ -10,7 +10,7 @@ call site must use the same helper rather than re-deriving it.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
@@ -76,6 +76,11 @@ def parse_local_datetime(value: str | None) -> datetime | None:
     then floor to local midnight) does not carry a stale fixed offset across
     a DST boundary — which would otherwise shift the due date by a day.
 
+    A value stored as a midnight (how this integration writes every date)
+    keeps its calendar date even if Home Assistant's time zone has changed
+    since: "2026-03-10T00:00:00+01:00" read in New York is still March 10,
+    not 18:00 on March 9. Any other time of day is converted as an instant.
+
     A non-string or out-of-range value (corrupt or pre-validation storage)
     reads as None rather than raising later in the interval arithmetic.
     """
@@ -84,6 +89,8 @@ def parse_local_datetime(value: str | None) -> datetime | None:
     parsed = dt_util.parse_datetime(value)
     if parsed is None or not year_in_range(parsed):
         return None
+    if parsed.tzinfo is not None and parsed.time() == time.min:
+        return dt_util.start_of_local_day(parsed.date())
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
     return dt_util.as_local(parsed)

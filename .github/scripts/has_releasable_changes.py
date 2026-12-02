@@ -12,7 +12,9 @@ panel bundles: dependabot's npm bumps change only package*.json and the
 rebuilt dist/, while a real panel change always touches src/ or localize/.
 
 Usage: has_releasable_changes.py
-With no release tag yet, everything counts as releasable.
+With no release tag in a full clone, everything counts as releasable. In a
+shallow clone, missing tags only mean they weren't fetched, so the script
+fails rather than answering "true" for every push.
 """
 
 from __future__ import annotations
@@ -21,7 +23,8 @@ import re
 import subprocess
 import sys
 
-RELEASE_TAG_RE = re.compile(r"^v?(\d+(?:\.\d+){1,2})$")
+# Release tags are the bare X.Y version (no "v" prefix).
+RELEASE_TAG_RE = re.compile(r"^(\d+)\.(\d+)$")
 
 RELEASABLE_PREFIXES = ("custom_components/tasks/", "hacs.json")
 
@@ -46,18 +49,20 @@ def _git(*args: str) -> str:
     ).stdout.strip()
 
 
-def _version_key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
-
-
-def _latest_tag() -> str | None:
-    """Highest release tag, compared numerically (old tags are v1.5.27)."""
+def release_tags() -> list[str]:
+    """Release tags, oldest first, compared numerically (10.0 after 9.9)."""
     releases = []
     for candidate in _git("tag").splitlines():
         match = RELEASE_TAG_RE.match(candidate)
         if match:
-            releases.append((_version_key(match[1]), candidate))
-    return max(releases)[1] if releases else None
+            releases.append(((int(match[1]), int(match[2])), candidate))
+    return [tag for _, tag in sorted(releases)]
+
+
+def latest_tag() -> str | None:
+    """Highest release tag, or None when there is none."""
+    tags = release_tags()
+    return tags[-1] if tags else None
 
 
 def is_releasable(path: str) -> bool:
@@ -69,11 +74,20 @@ def is_releasable(path: str) -> bool:
 
 def releasable_changes() -> list[str] | None:
     """Releasable paths changed since the latest tag; None when untagged."""
-    tag = _latest_tag()
+    tag = latest_tag()
     if tag is None:
+        if _git("rev-parse", "--is-shallow-repository") == "true":
+            msg = (
+                "No release tags in a shallow clone, so the last release can't "
+                "be found. Fetch full history and tags (actions/checkout "
+                "fetch-depth: 0)."
+            )
+            raise SystemExit(msg)
         return None
-    changed = _git("diff", "--name-only", f"{tag}..HEAD").splitlines()
-    return [path for path in changed if is_releasable(path)]
+    # --no-renames: a file moved out of the integration must count as a
+    # removal from it, not just as the new path outside it.
+    changed = _git("diff", "--name-only", "--no-renames", f"{tag}..HEAD")
+    return [path for path in changed.splitlines() if is_releasable(path)]
 
 
 def main() -> int:

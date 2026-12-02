@@ -175,10 +175,14 @@ async def test_increment_and_reset_count(hass) -> None:
     store.reset_count(task.id)
     assert task.current_count == 0
 
-    # increment is a no-op for non-count tasks
+    # Counter changes on a task without a counter fail loudly (they used to
+    # be silent no-ops, hiding automations aimed at the wrong task).
     other = make_task(id="tasks_other", trigger_type="time")
     store.add(other)
-    store.increment_count(other.id)
+    with pytest.raises(RuntimeError, match="not count-based"):
+        store.increment_count(other.id)
+    with pytest.raises(RuntimeError, match="not count-based"):
+        store.reset_count(other.id)
     assert other.current_count == 0
 
 
@@ -187,7 +191,7 @@ async def test_delayed_save_flushes_to_storage(hass, hass_storage, freezer) -> N
     store = TaskStore(hass)
     task = make_task()
     store.add(task)
-    store.increment_count(task.id)  # extra mutation coalesces into one write
+    store.update_task(task.id, {"description": "x"})  # coalesces into one write
 
     assert STORAGE_KEY not in hass_storage
 
@@ -430,3 +434,13 @@ async def test_update_task_validates_trigger_fields(hass) -> None:
         store.update_task(task.id, {"trigger_type": "count"})
 
     assert task.trigger_type == "time"
+
+
+async def test_rename_unknown_group_raises(hass) -> None:
+    """Renaming a group that doesn't exist must not silently create the target."""
+    store = TaskStore(hass)
+    store.add(make_task(group_id="Kitchen"))
+
+    with pytest.raises(RuntimeError, match="No group named"):
+        store.rename_group("Ghost", "Pantry")
+    assert store.get_groups() == ["Kitchen"]

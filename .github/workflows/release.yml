@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Version bump: minor = +0.1 (0.9 -> 1.0), major = next whole version, none = re-release the current version"
+        description: "minor = +0.1 (0.9 -> 1.0), major = next whole version, none = re-publish an existing release, rebuilt from its tag"
         required: true
         default: "none"
         type: choice
@@ -12,18 +12,18 @@ on:
           - none
           - minor
           - major
+      version:
+        description: "With none: the release to re-publish (default: the current version)"
+        required: false
+        default: ""
+        type: string
   workflow_run:
     workflows:
       - CI
     types:
       - completed
 
-permissions:
-  contents: write
-
-concurrency:
-  group: release-main
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
   release:
@@ -36,6 +36,17 @@ jobs:
         github.event.workflow_run.head_branch == 'main'
       )
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release commit and tag, publish the release
+      actions: read # manual bumps: confirm CI passed for the released commit
+    # Job-level, so the CI completions this job skips (pull requests,
+    # schedules) never join the group; and queued rather than cancelled, so
+    # a release is never interrupted between pushing its tag and publishing.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
 
     steps:
       - name: Check out main
@@ -52,21 +63,29 @@ jobs:
       # Automatic releases happen only when something users install changed
       # since the last release tag; dependabot bumps, CI fixes, tests and docs
       # wait for the next real release. Manual dispatch always releases.
-      - name: Skip stale or non-user-facing workflow runs
-        id: head_check
+      - name: Decide what to release
+        id: plan
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
           EVENT_NAME: ${{ github.event_name }}
-          BUMP_INPUT: ${{ inputs.bump || 'none' }}
+          BUMP_INPUT: ${{ inputs.bump }}
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          current_sha="$(git rev-parse origin/main)"
+          current_sha="$(git rev-parse HEAD)"
+          current_version="$(python .github/scripts/bump_version.py --print-current)"
+
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$BUMP_INPUT" = "none" ]; then
-              echo "release_action=existing" >> "$GITHUB_OUTPUT"
+              version="${VERSION_INPUT:-$current_version}"
+              if ! [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::version must look like 3.1, not '$version'."
+                exit 1
+              fi
+              echo "action=rebuild" >> "$GITHUB_OUTPUT"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
             else
-              echo "release_action=bump" >> "$GITHUB_OUTPUT"
+              echo "action=bump" >> "$GITHUB_OUTPUT"
             fi
-            echo "release_target=$current_sha" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -74,86 +93,73 @@ jobs:
             releasable="$(python .github/scripts/has_releasable_changes.py)"
             if [ "$releasable" != "true" ]; then
               echo "Skipping release: no user-facing changes since the last release."
-              echo "release_action=skip" >> "$GITHUB_OUTPUT"
+              echo "action=skip" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "release_action=bump" >> "$GITHUB_OUTPUT"
-            echo "release_target=$current_sha" >> "$GITHUB_OUTPUT"
+            echo "action=bump" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          previous_sha="$(git rev-parse "$current_sha^")"
-          latest_subject="$(git log -1 --format=%s "$current_sha")"
-          if [ "$previous_sha" = "$EXPECTED_SHA" ] && [[ "$latest_subject" == chore\(release\):*\ \[skip\ ci\] ]]; then
-            echo "release_action=existing" >> "$GITHUB_OUTPUT"
-            echo "release_target=$current_sha" >> "$GITHUB_OUTPUT"
+          # A re-run of a release run that pushed its release commit and tag
+          # but failed before publishing: finish that release.
+          if [ "$(git rev-parse "$current_sha^")" = "$EXPECTED_SHA" ] &&
+            [ "$(git log -1 --format=%s "$current_sha")" = "chore(release): $current_version [skip ci]" ]; then
+            echo "Main is at the release commit for $current_version; finishing that release."
+            echo "action=finish" >> "$GITHUB_OUTPUT"
+            echo "version=$current_version" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           echo "Skipping stale run for $EXPECTED_SHA because main is already at $current_sha."
-          echo "release_action=skip" >> "$GITHUB_OUTPUT"
+          echo "action=skip" >> "$GITHUB_OUTPUT"
+
+      # The bump path doesn't resurrect an unfinished earlier release (its
+      # release may have been deleted on purpose); it says so instead.
+      - name: Check the previous release is complete
+        if: steps.plan.outputs.action == 'bump'
+        run: python .github/scripts/publish_release.py check-latest
+
+      # Automatic releases follow a green CI run by construction; a manual
+      # bump could otherwise publish a commit whose CI failed or never ran.
+      - name: Confirm CI passed for the commit being released
+        if: steps.plan.outputs.action == 'bump' && github.event_name == 'workflow_dispatch'
+        run: python .github/scripts/verify_ci.py HEAD
 
       # Versions are X.Y: each automatic release adds 0.1, rolling over to
       # the next major after .9 (0.9 -> 1.0). Tags and release names are the
       # bare version, with no "v" prefix.
       - name: Bump version and rotate changelog
-        if: steps.head_check.outputs.release_action == 'bump'
+        if: steps.plan.outputs.action == 'bump'
         id: bump
         env:
           BUMP_TYPE: ${{ inputs.bump || 'minor' }}
         run: |
           new_version="$(python .github/scripts/bump_version.py --bump "$BUMP_TYPE")"
           python .github/scripts/update_changelog.py "$new_version"
-          echo "new_version=$new_version" >> "$GITHUB_OUTPUT"
+          echo "version=$new_version" >> "$GITHUB_OUTPUT"
 
-      - name: Read existing version
-        if: steps.head_check.outputs.release_action == 'existing'
-        id: current_version
-        run: |
-          new_version="$(python .github/scripts/bump_version.py --print-current)"
-          echo "new_version=$new_version" >> "$GITHUB_OUTPUT"
-
-      - name: Commit release version
-        if: steps.head_check.outputs.release_action == 'bump'
-        id: commit_release
+      # Atomic: main and the tag move together or not at all, so a failed or
+      # cancelled run can't leave a release commit without its tag (which the
+      # next run would bump past, skipping a version).
+      - name: Commit, tag and push the release
+        if: steps.plan.outputs.action == 'bump'
         env:
-          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+          VERSION: ${{ steps.bump.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add custom_components/tasks/const.py custom_components/tasks/manifest.json CHANGELOG.md
-          git commit -m "chore(release): $NEW_VERSION [skip ci]"
-          echo "release_target=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git commit -m "chore(release): $VERSION [skip ci]"
+          git tag "$VERSION"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$VERSION"
 
-      - name: Push release commit
-        if: steps.head_check.outputs.release_action == 'bump'
-        run: git push origin HEAD:main
-
-      # GitHub's auto-generated notes only list merged PRs, so direct-to-main
-      # releases came out empty. Build the body ourselves: Highlights from
-      # CHANGELOG.md (rotated from its Unreleased section during the bump) plus
-      # the commit list since the previous tag.
-      - name: Generate release notes
-        if: steps.head_check.outputs.release_action != 'skip'
+      # Builds tasks.zip (HACS installs it: hacs.json zip_release/filename) and
+      # the notes from the tag, never from main's tip. finish creates the
+      # release or completes an unfinished one; rebuild re-publishes an
+      # existing release and warns if its published zip didn't match the tag.
+      - name: Publish the GitHub release
+        if: steps.plan.outputs.action != 'skip'
         env:
-          NEW_VERSION: ${{ steps.bump.outputs.new_version || steps.current_version.outputs.new_version }}
-        run: python .github/scripts/generate_release_notes.py "$NEW_VERSION" release_notes.md
-
-      # HACS installs from the zip asset (hacs.json zip_release/filename).
-      # manifest.json already carries the released version — the bump script
-      # updates it together with const.py.
-      - name: Build HACS zip
-        if: steps.head_check.outputs.release_action != 'skip'
-        run: |
-          cd custom_components/tasks/
-          zip ../../tasks.zip ./* translations/* brand/* panel/dist/* -x '.*'
-
-      - name: Create GitHub release
-        if: steps.head_check.outputs.release_action != 'skip'
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        with:
-          tag_name: ${{ steps.bump.outputs.new_version || steps.current_version.outputs.new_version }}
-          target_commitish: ${{ steps.commit_release.outputs.release_target || steps.head_check.outputs.release_target }}
-          name: ${{ steps.bump.outputs.new_version || steps.current_version.outputs.new_version }}
-          body_path: release_notes.md
-          files: tasks.zip
+          VERSION: ${{ steps.bump.outputs.version || steps.plan.outputs.version }}
+          MODE: ${{ steps.plan.outputs.action == 'rebuild' && 'rebuild' || 'finish' }}
+        run: python .github/scripts/publish_release.py publish "$VERSION" --mode "$MODE"

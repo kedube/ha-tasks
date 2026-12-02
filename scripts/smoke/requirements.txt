@@ -1,0 +1,9 @@
+# Pins for the blocking browser smoke test (ci.yml `smoke`, scripts/e2e_smoke.py)
+# so a new upstream release can't break CI (and with it the release gate)
+# between one run and the next. Dependabot bumps these on their own pull
+# requests, where the smoke test runs against the new version before it lands
+# (see the /scripts/smoke entry in .github/dependabot.yml). The minimum
+# supported Home Assistant comes from hacs.json instead.
+homeassistant==2026.11.3
+colorlog==6.12.0
+playwright==1.65.2

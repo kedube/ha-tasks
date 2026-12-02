@@ -11,6 +11,7 @@ import {
     TaskStatus,
     attentionByGroup,
     bucketTasksByStatus,
+    calendarDateInZone,
     computeDueProgress,
     computeTaskSchedule,
     displayBucket,
@@ -101,6 +102,12 @@ export class HMTaskList extends LitElement {
     @property({ attribute: false }) groups: string[] = [];
     @property() heading = "";
     @property({ type: Number }) dueSoonDays = 14;
+    /**
+     * Today ("YYYY-MM-DD") in Home Assistant's time zone, from the panel,
+     * which advances it at local midnight. Part of the view cache's key so
+     * day counts and "done today" roll over; empty = compute it here.
+     */
+    @property() today = "";
     @property() searchMode: SearchMode = "toggle";
     /** Group chips above the list (narrow layouts, where the sidebar is hidden). */
     @property({ type: Boolean }) showGroupChips = true;
@@ -143,17 +150,23 @@ export class HMTaskList extends LitElement {
     // inputs moved, so cache on their identities.
     private _viewCache?: { deps: unknown[]; view: ListView };
 
+    /** Today in Home Assistant's time zone (see `today`). */
+    private get _today(): string {
+        return this.today || calendarDateInZone(new Date(), this.hass?.config?.time_zone);
+    }
+
     private get _view(): ListView {
         const lang = this.hass?.language ?? "en";
+        const today = this._today;
         const deps = [
             this.tasks, this.groups, this._searchQuery, this.groupFilter,
-            this._statusFilter, this.dueSoonDays, this.groupBy, lang,
+            this._statusFilter, this.dueSoonDays, this.groupBy, lang, today,
         ];
         const cache = this._viewCache;
         if (cache && cache.deps.every((dep, i) => dep === deps[i])) return cache.view;
 
         const searched: ComputedTask[] = filterTasks(this.tasks, [], this._searchQuery, [])
-            .map((task) => ({ raw: task, ...computeTaskSchedule(task, this.dueSoonDays) }));
+            .map((task) => ({ raw: task, ...computeTaskSchedule(task, this.dueSoonDays, today) }));
 
         // Chip badges count across all groups, so they're taken before the
         // group filter; the summary counts reflect the selected group.
@@ -221,7 +234,7 @@ export class HMTaskList extends LitElement {
                 withYear: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" }),
             };
         }
-        const format = date.getFullYear() === new Date().getFullYear()
+        const format = date.getFullYear() === Number(this._today.slice(0, 4))
             ? this._dateFormats.short
             : this._dateFormats.withYear;
         return format.format(date);
@@ -558,7 +571,7 @@ export class HMTaskList extends LitElement {
     }
 
     private _renderRing(ct: ComputedTask, bucket: DisplayBucket): TemplateResult {
-        const progress = bucket === "done" ? 1 : computeDueProgress(ct.raw, ct);
+        const progress = bucket === "done" ? 1 : computeDueProgress(ct.raw, ct, this._today);
         const icon = ct.raw.icon || TRIGGER_ICONS[ct.raw.trigger_type ?? "time"] || TRIGGER_ICONS.time;
         return html`
             <span class="ring">
@@ -582,7 +595,7 @@ export class HMTaskList extends LitElement {
         const task = ct.raw;
         const lang = this.hass!.language;
         const isDated = isDatedTrigger(task);
-        const progress = computeDueProgress(task, ct);
+        const progress = computeDueProgress(task, ct, this._today);
         const area = task.area_id ? (this.hass as any).areas?.[task.area_id]?.name : undefined;
         const labels = this.labelsByTask?.get(task.id) ?? [];
 

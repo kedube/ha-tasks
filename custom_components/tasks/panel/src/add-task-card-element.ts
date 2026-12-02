@@ -7,6 +7,7 @@ import { localize } from '../localize/localize';
 import { loadConfigDashboard } from './helpers';
 import { Debouncer } from './compute';
 import { loadGroups, subscribeUpdates } from './data/websockets';
+import { ConnectionGeneration, keepIfCurrent, safeUnsubscribe } from './lifecycle';
 import './components/task-form';
 
 /**
@@ -18,18 +19,40 @@ import './components/task-form';
  */
 
 interface CardConfig {
+    /** The card heading: absent = the localized default, "" = no heading. */
     title?: string;
 }
 
-const DEFAULT_CONFIG: CardConfig = {
-    title: "Add Task",
-};
-
 const RELOAD_DEBOUNCE_MS = 300;
+
+/** The card heading for a config: its own title, else the localized default. */
+const cardTitle = (config: CardConfig, lang: string): string =>
+    config.title ?? localize('card.add_task.default_title', lang);
+
+/**
+ * The frontend's language before any card has `hass` (for the card picker
+ * entry): the app's hass, else Home Assistant's stored choice, else the
+ * browser's.
+ */
+const frontendLanguage = (): string => {
+    try {
+        const language = (document.querySelector("home-assistant") as any)?.hass?.language;
+        if (typeof language === "string" && language) return language;
+    } catch {
+        // Fall through.
+    }
+    try {
+        const stored = JSON.parse(localStorage.getItem("selectedLanguage") ?? "null");
+        if (typeof stored === "string" && stored) return stored;
+    } catch {
+        // Storage unavailable or not JSON.
+    }
+    return navigator.language || "en";
+};
 
 class TasksAddTaskCard extends LitElement {
     @property({ attribute: false }) hass?: HomeAssistant;
-    @state() private _config: CardConfig = DEFAULT_CONFIG;
+    @state() private _config: CardConfig = {};
     @state() private _groups: string[] = [];
     @state() private _ready = false;
     @state() private _submitting = false;
@@ -38,10 +61,12 @@ class TasksAddTaskCard extends LitElement {
 
     private _unsubscribe?: () => Promise<void>;
     private _reload = new Debouncer(() => this._loadGroups(), RELOAD_DEBOUNCE_MS);
+    private _lifecycle = new ConnectionGeneration();
+    private _generation = 0;
     private _initialized = false;
 
     setConfig(config: CardConfig) {
-        this._config = { ...DEFAULT_CONFIG, ...config };
+        this._config = { ...config };
     }
 
     static getConfigElement() {
@@ -49,17 +74,28 @@ class TasksAddTaskCard extends LitElement {
     }
 
     static getStubConfig() {
-        return { title: "Add Task" };
+        // No title: the card shows the localized default until one is set.
+        return {};
     }
 
     getCardSize() {
         return 6;
     }
 
+    connectedCallback() {
+        this._generation = this._lifecycle.connect();
+        this._initialized = false;
+        super.connectedCallback();
+        // Set up again (see updated) even if no property changes on reconnect.
+        this.requestUpdate();
+    }
+
     disconnectedCallback() {
         super.disconnectedCallback();
+        // Stales any setup still in flight: it tears down what it creates.
+        this._lifecycle.disconnect();
         this._reload.cancel();
-        this._unsubscribe?.();
+        safeUnsubscribe(this._unsubscribe);
         this._unsubscribe = undefined;
         this._initialized = false;
     }
@@ -69,20 +105,28 @@ class TasksAddTaskCard extends LitElement {
     }
 
     updated() {
-        if (this.hass && this._canAdd && !this._initialized) {
+        if (this.hass && this._canAdd && !this._initialized && this.isConnected) {
             this._initialized = true;
-            this._initialize();
+            this._initialize(this._generation);
         }
     }
 
-    private async _initialize() {
+    private async _initialize(generation: number) {
+        const current = () => this._lifecycle.isCurrent(generation);
         // Dashboards don't ship ha-form and friends by default; load the
         // config panel's components the same way the sidebar panel does.
+        // Every await may outlive this connection; bail out when it did.
         await loadConfigDashboard();
+        if (!current()) return;
         this._ready = true;
         await this._loadGroups();
+        if (!current()) return;
         try {
-            this._unsubscribe = await subscribeUpdates(this.hass!, () => this._reload.schedule());
+            const unsubscribe = await keepIfCurrent(
+                subscribeUpdates(this.hass!, () => this._reload.schedule()),
+                current,
+            );
+            if (unsubscribe) this._unsubscribe = unsubscribe;
         } catch (e) {
             console.error("Failed to subscribe to task updates:", e);
         }
@@ -120,11 +164,12 @@ class TasksAddTaskCard extends LitElement {
     render() {
         if (!this.hass) return html``;
         const lang = this.hass.language;
+        const title = cardTitle(this._config, lang);
 
         return html`
             <ha-card>
-                ${this._config.title ? html`
-                    <h1 class="card-header">${this._config.title}</h1>
+                ${title ? html`
+                    <h1 class="card-header">${title}</h1>
                 ` : nothing}
                 ${this._canAdd ? this._renderForm() : html`
                     <div class="card-content note">
@@ -191,15 +236,19 @@ class TasksAddTaskCard extends LitElement {
 // --- Config editor ---
 class TasksAddTaskCardEditor extends LitElement {
     @property({ attribute: false }) hass?: HomeAssistant;
-    @state() private _config: CardConfig = DEFAULT_CONFIG;
+    @state() private _config: CardConfig = {};
 
     setConfig(config: CardConfig) {
-        this._config = { ...DEFAULT_CONFIG, ...config };
+        this._config = { ...config };
     }
 
     private _valueChanged(ev: CustomEvent) {
         ev.stopPropagation();
-        this._config = { ...this._config, ...ev.detail.value };
+        // A cleared text field arrives as undefined, which the saved config
+        // would drop — and a missing title means the default heading. Store
+        // "" so "no heading" sticks.
+        const title = ev.detail.value?.title ?? "";
+        this._config = { ...this._config, title };
         this.dispatchEvent(new CustomEvent("config-changed", {
             detail: { config: this._config },
             bubbles: true,
@@ -208,12 +257,13 @@ class TasksAddTaskCardEditor extends LitElement {
     }
 
     render() {
+        const lang = this.hass?.language ?? frontendLanguage();
         return html`
             <ha-form
                 .hass=${this.hass}
-                .data=${this._config}
+                .data=${{ title: cardTitle(this._config, lang) }}
                 .schema=${[{ name: "title", selector: { text: {} } }]}
-                .computeLabel=${() => "Title (empty for none)"}
+                .computeLabel=${() => localize('card.add_task.editor_title', lang)}
                 @value-changed=${(e: CustomEvent) => this._valueChanged(e)}
             ></ha-form>
         `;
@@ -227,10 +277,11 @@ if (!customElements.get("tasks-add-task-card-editor")) {
     customElements.define("tasks-add-task-card-editor", TasksAddTaskCardEditor);
 }
 
+const pickerLanguage = frontendLanguage();
 (window as any).customCards = (window as any).customCards || [];
 (window as any).customCards.push({
     type: "tasks-add-task-card",
-    name: "Tasks: Add Task",
-    description: "Create tasks from a dashboard — the Tasks panel's full add-task form, including trigger types, groups, and optional fields",
+    name: localize('card.add_task.card_name', pickerLanguage),
+    description: localize('card.add_task.card_description', pickerLanguage),
     preview: false,
 });

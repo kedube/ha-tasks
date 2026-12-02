@@ -5,16 +5,22 @@ import type { HomeAssistant } from "custom-card-helpers";
 import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
 import { dialogFooter } from '../util';
-import { computeISODate } from '../schema';
-import { formatTimeInterval } from '../compute';
+import { taskFormToAddPayload } from '../schema';
+import { formatTimeInterval, formatTriggerInterval } from '../compute';
 import { saveTask } from '../data/websockets';
-import { csvToTasks, parseCsv, CsvTaskRow } from '../csv';
+import { csvRowToFormData, csvToTasks, parseCsv, CsvTaskRow } from '../csv';
 import { TASK_TEMPLATES, TEMPLATE_CATEGORIES, TaskTemplate } from '../templates';
+import { Task } from '../types';
 
 /**
  * Template library + CSV import dialog. Browsing a template fires
  * `template-selected` (the panel prefills the add-task form with it); the
  * CSV tab parses a file, previews it, and creates the tasks directly.
+ *
+ * An import keeps running if the dialog is closed meanwhile. It stays the
+ * only one (the import button is disabled until it finishes, even in a
+ * reopened dialog), and when it ends it closes the dialog only if that is
+ * still the same opening it started in.
  */
 class HMTemplateDialog extends LitElement {
     @property() hass?: HomeAssistant;
@@ -24,10 +30,13 @@ class HMTemplateDialog extends LitElement {
     @state() private _csvRows: CsvTaskRow[] | null = null;
     @state() private _csvErrors: string[] = [];
     @state() private _importing = false;
+    /** Counts openings, so a finishing import can tell it's been reopened. */
+    private _session = 0;
 
     @query('input[type="file"]') private _fileInput?: HTMLInputElement;
 
     public open() {
+        this._session += 1;
         this._open = true;
     }
 
@@ -38,9 +47,10 @@ class HMTemplateDialog extends LitElement {
     };
 
     private _resetCsv() {
+        // Deliberately leaves _importing alone: an import in flight keeps
+        // guarding against a second one until it finishes.
         this._csvRows = null;
         this._csvErrors = [];
-        this._importing = false;
         if (this._fileInput) this._fileInput.value = "";
     }
 
@@ -61,43 +71,48 @@ class HMTemplateDialog extends LitElement {
     }
 
     private async _handleFilePicked(ev: Event) {
-        const file = (ev.target as HTMLInputElement).files?.[0];
+        const input = ev.target as HTMLInputElement;
+        const file = input.files?.[0];
         if (!file) return;
         const text = await file.text();
-        const result = csvToTasks(parseCsv(text));
+        // Clear the picker so choosing the same (edited) file again still
+        // fires a change event.
+        input.value = "";
+        const result = csvToTasks(parseCsv(text), this.hass!.language);
         this._csvRows = result.tasks;
         this._csvErrors = result.errors;
     }
 
     private async _handleImport() {
-        if (!this._csvRows?.length || this._importing) return;
+        const rows = this._csvRows;
+        if (!rows?.length || this._importing) return;
+        const session = this._session;
         this._importing = true;
         let created = 0;
         const failures: string[] = [];
-        for (const row of this._csvRows) {
-            try {
-                await saveTask(this.hass!, {
-                    title: row.title,
-                    interval_value: row.interval_value,
-                    interval_type: row.interval_type,
-                    trigger_type: "time",
-                    last_performed: computeISODate(row.last_performed ?? ""),
-                    icon: row.icon || "mdi:calendar-check",
-                    ...(row.description ? { description: row.description } : {}),
-                    ...(row.group_id ? { group_id: row.group_id } : {}),
-                });
-                created += 1;
-            } catch (e) {
-                console.error("Failed to import task:", row.title, e);
-                failures.push(row.title);
+        try {
+            for (const row of rows) {
+                try {
+                    // The add form's payload builder: same defaults and
+                    // trigger normalization as adding the task by hand. A
+                    // blank last_performed is left to the backend's default.
+                    await saveTask(this.hass!, taskFormToAddPayload(csvRowToFormData(row)));
+                    created += 1;
+                } catch (e) {
+                    console.error("Failed to import task:", row.title, e);
+                    failures.push(row.title);
+                }
             }
+        } finally {
+            this._importing = false;
         }
         this.dispatchEvent(new CustomEvent('csv-imported', {
             detail: { created, failures },
             bubbles: true,
             composed: true,
         }));
-        this._close();
+        // Closed meanwhile (and maybe reopened): leave the new opening be.
+        if (this._open && this._session === session) this._close();
     }
 
     private _renderCsvSection() {
@@ -133,7 +148,7 @@ class HMTemplateDialog extends LitElement {
                                 ${this._csvRows.map((row) => html`
                                     <tr>
                                         <td>${row.title}</td>
-                                        <td>${formatTimeInterval(row.interval_value, row.interval_type, lang)}</td>
+                                        <td>${formatTriggerInterval(row as unknown as Task, lang)}</td>
                                         <td>${row.last_performed ?? "—"}</td>
                                         <td>${row.group_id ?? "—"}</td>
                                     </tr>

@@ -42,5 +42,28 @@
       "title": "O serviço de notificação de \"{title}\" está ausente",
       "description": "A tarefa \"{title}\" envia notificações via `{service}`, mas esse serviço não está disponível. As notificações desta tarefa falharão até que o serviço retorne ou a tarefa seja atualizada para usar outro serviço de notificação."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "A tarefa {title} está pendente."
+    },
+    "notification_due_soon": {
+      "message": "A tarefa {title} vence em {days} dia(s)."
+    },
+    "notification_overdue": {
+      "message": "A tarefa {title} está atrasada."
+    },
+    "notification_manual": {
+      "message": "Notificação de {title} enviada."
+    },
+    "notification_action_complete": {
+      "message": "Marcar como concluída"
+    },
+    "notification_action_snooze": {
+      "message": "Adiar"
+    },
+    "notification_action_open": {
+      "message": "Abrir"
+    }
   }
 }

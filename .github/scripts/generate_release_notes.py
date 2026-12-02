@@ -1,28 +1,31 @@
 """
 Generate GitHub release notes markdown for a version.
 
-Used by .github/workflows/release.yml. Builds the release body from:
+Used by publish_release.py (and so .github/workflows/release.yml). Builds the
+release body from:
   1. The CHANGELOG.md section for the version (rotated there from
      "Unreleased" by update_changelog.py), shown as Highlights.
   2. The commit subjects since the previous release tag (release
      bookkeeping commits are excluded).
   3. A GitHub compare link between the previous tag and the new one.
 
-Usage: generate_release_notes.py <version> [output_path]
-Tags are the bare version (1.6). Releases before 1.6 were tagged with a "v"
-prefix and three parts (v1.5.27); they still count as previous releases.
-The repository slug is taken from $GITHUB_REPOSITORY when set.
+Usage: generate_release_notes.py <version> [output_path] [--ref REF]
+By default the notes describe HEAD and read CHANGELOG.md from the working
+tree; with --ref (the release tag) both come from that commit instead, so
+re-publishing an old release doesn't pick up later commits.
+Tags are the bare version (1.6). The repository slug is taken from
+$GITHUB_REPOSITORY when set.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
-RELEASE_TAG_RE = re.compile(r"^v?(\d+(?:\.\d+){1,2})$")
+RELEASE_TAG_RE = re.compile(r"^(\d+)\.(\d+)$")
 
 
 def _git(*args: str) -> str:
@@ -42,23 +45,32 @@ def _previous_tag(version: str) -> str | None:
     """
     Highest release tag below the version being published.
 
-    Compared numerically rather than with git's version sort, which ranks
-    the old "v1.5.27" tags above "1.6".
+    Compared numerically rather than as strings, which would rank 9.9
+    above 10.0.
     """
     current = _version_key(version)
     releases = []
     for candidate in _git("tag").splitlines():
-        match = RELEASE_TAG_RE.match(candidate)
-        if match and _version_key(match[1]) < current:
-            releases.append((_version_key(match[1]), candidate))
+        if RELEASE_TAG_RE.match(candidate) and _version_key(candidate) < current:
+            releases.append((_version_key(candidate), candidate))
     return max(releases)[1] if releases else None
 
 
-def _changelog_section(version: str) -> str:
-    changelog_path = Path("CHANGELOG.md")
-    if not changelog_path.exists():
+def _changelog_text(ref: str | None) -> str:
+    if ref is None:
+        changelog_path = Path("CHANGELOG.md")
+        return (
+            changelog_path.read_text(encoding="utf-8")
+            if changelog_path.exists()
+            else ""
+        )
+    try:
+        return _git("show", f"{ref}:CHANGELOG.md")
+    except subprocess.CalledProcessError:
         return ""
-    text = changelog_path.read_text(encoding="utf-8")
+
+
+def _changelog_section(version: str, text: str) -> str:
     # (?![.\d]) keeps "1.5" from matching the old "## 1.5.27" heading.
     match = re.search(
         rf"^## {re.escape(version)}(?![.\d])[^\n]*\n(.*?)(?=^## |\Z)",
@@ -68,8 +80,8 @@ def _changelog_section(version: str) -> str:
     return match.group(1).strip() if match else ""
 
 
-def _commit_lines(previous_tag: str | None) -> list[str]:
-    log_range = f"{previous_tag}..HEAD" if previous_tag else "HEAD"
+def _commit_lines(previous_tag: str | None, ref: str) -> list[str]:
+    log_range = f"{previous_tag}..{ref}" if previous_tag else ref
     subjects = _git("log", "--no-merges", "--format=%s (%h)", log_range).splitlines()
     return [
         f"- {subject}"
@@ -78,24 +90,23 @@ def _commit_lines(previous_tag: str | None) -> list[str]:
     ]
 
 
-def main() -> int:
-    """Write the release notes markdown and echo it to stdout."""
-    if len(sys.argv) < 2:
-        msg = "usage: generate_release_notes.py <version> [output_path]"
-        raise SystemExit(msg)
-    version = sys.argv[1]
-    tag = version
-    output_path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("release_notes.md")
-    repo = os.environ.get("GITHUB_REPOSITORY", "kedube/ha-tasks")
+def release_notes(version: str, ref: str | None = None) -> str:
+    """
+    Release notes markdown for a version.
 
+    ref None describes HEAD with the working tree's CHANGELOG.md; otherwise
+    commits and changelog both come from ref (normally the release tag).
+    """
+    tag = version
+    repo = os.environ.get("GITHUB_REPOSITORY", "kedube/ha-tasks")
     previous_tag = _previous_tag(version)
     sections: list[str] = []
 
-    highlights = _changelog_section(version)
+    highlights = _changelog_section(version, _changelog_text(ref))
     if highlights:
         sections.append(f"## Highlights\n\n{highlights}")
 
-    commits = _commit_lines(previous_tag)
+    commits = _commit_lines(previous_tag, ref or "HEAD")
     if commits:
         sections.append("## Commits\n\n" + "\n".join(commits))
 
@@ -105,8 +116,19 @@ def main() -> int:
             f"https://github.com/{repo}/compare/{previous_tag}...{tag}"
         )
 
-    body = "\n\n".join(sections) if sections else f"Release {tag}."
-    output_path.write_text(body + "\n", encoding="utf-8")
+    return "\n\n".join(sections) if sections else f"Release {tag}."
+
+
+def main() -> int:
+    """Write the release notes markdown and echo it to stdout."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version")
+    parser.add_argument("output_path", nargs="?", default="release_notes.md")
+    parser.add_argument("--ref", help="Describe this commit (the release tag)")
+    args = parser.parse_args()
+
+    body = release_notes(args.version, args.ref)
+    Path(args.output_path).write_text(body + "\n", encoding="utf-8")
     print(body)
     return 0
 

@@ -42,5 +42,28 @@
       "title": "Benachrichtigungsdienst für \"{title}\" fehlt",
       "description": "Die Aufgabe \"{title}\" sendet Benachrichtigungen über `{service}`, aber dieser Dienst ist nicht verfügbar. Benachrichtigungen für diese Aufgabe schlagen fehl, bis der Dienst zurückkehrt oder die Aufgabe auf einen anderen Benachrichtigungsdienst umgestellt wird."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "{title} ist fällig."
+    },
+    "notification_due_soon": {
+      "message": "{title} ist in {days} Tag(en) fällig."
+    },
+    "notification_overdue": {
+      "message": "{title} ist überfällig."
+    },
+    "notification_manual": {
+      "message": "Benachrichtigung für {title} gesendet."
+    },
+    "notification_action_complete": {
+      "message": "Als erledigt markieren"
+    },
+    "notification_action_snooze": {
+      "message": "Schlummern"
+    },
+    "notification_action_open": {
+      "message": "Öffnen"
+    }
   }
 }

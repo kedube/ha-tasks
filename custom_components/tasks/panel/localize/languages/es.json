@@ -2,7 +2,6 @@
     "common": {
         "loading": "Cargando...",
         "none": "Ninguno",
-        "no_tasks": "No se encontraron tareas.",
         "ungrouped": "Sin grupo",
         "cancel": "Cancelar",
         "invalid_date": "La fecha introducida no es válida."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "Se añadió \"{title}\".",
-            "admin_only": "Solo los administradores pueden añadir tareas."
+            "admin_only": "Solo los administradores pueden añadir tareas.",
+            "default_title": "Añadir tarea",
+            "editor_title": "Título (déjalo vacío para no mostrar título)",
+            "card_name": "Tasks: Añadir tarea",
+            "card_description": "Crea tareas desde un panel de control con el formulario completo del panel Tasks, incluidos los tipos de activador, los grupos y los campos opcionales"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Próximo vencimiento",
                 "actions": {
                     "edit": "Editar",
-                    "move": "Mover a un grupo",
-                    "remove": "Eliminar"
+                    "move": "Mover a un grupo"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" marcada como completada. Se recalculó la próxima fecha de vencimiento.",
@@ -146,7 +148,6 @@
                     "remove_error": "No se pudo eliminar la tarea. Consulta la consola para más detalles."
                 },
                 "filter": {
-                    "search": "Buscar tareas...",
                     "templates": "Explorar plantillas",
                     "export": "Exportar CSV",
                     "clear": "Borrar filtros"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Cancelar",
                     "move": "Mover"
+                },
+                "alerts": {
+                    "error": "No se pudo mover la tarea. Consulta la consola para más detalles."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Buscar plantillas...",
                 "import_csv": "Importar desde CSV",
                 "choose_csv": "Elegir archivo CSV",
-                "csv_hint": "Columnas: title (obligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id",
+                "csv_hint": "Columnas: title (obligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "No se encontraron filas importables en el archivo.",
                 "no_matches": "Ninguna plantilla coincide con tu búsqueda.",
                 "import_count": "{count, plural, one {Importar 1 tarea} other {Importar # tareas}}",
@@ -317,6 +321,21 @@
                     "interval": "Intervalo",
                     "last_performed": "Última realización",
                     "group": "Grupo"
+                },
+                "csv_errors": {
+                    "empty_file": "El archivo está vacío.",
+                    "no_title_header": "La fila de encabezado debe incluir una columna \"title\".",
+                    "missing_title": "Línea {line}: falta el título.",
+                    "invalid_trigger_type": "Línea {line}: trigger_type \"{value}\" no válido (usa time, date, count o runtime).",
+                    "invalid_interval_value": "Línea {line}: interval_value \"{value}\" no válido.",
+                    "invalid_interval_type": "Línea {line}: interval_type \"{value}\" no válido.",
+                    "invalid_last_performed": "Línea {line}: last_performed debe ser una fecha real con el formato AAAA-MM-DD.",
+                    "invalid_anchor_date": "Línea {line}: una tarea de fecha fija necesita anchor_date como una fecha real con el formato AAAA-MM-DD.",
+                    "invalid_active_months": "Línea {line}: active_months deben ser números de mes del 1 al 12.",
+                    "invalid_count_entity": "Línea {line}: una tarea basada en conteo necesita count_entity_id, una entidad de encendido/apagado como switch.dishwasher.",
+                    "invalid_count_threshold": "Línea {line}: count_threshold debe ser un número entero de al menos 1.",
+                    "invalid_runtime_entity": "Línea {line}: una tarea basada en tiempo de funcionamiento necesita runtime_entity_id, un sensor como sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Línea {line}: runtime_threshold debe ser un número mayor que 0."
                 }
             }
         },

@@ -6,8 +6,16 @@ import { localize } from '../localize/localize';
 import { loadConfigDashboard } from "./helpers";
 import { showToast } from './toast';
 import { baseStyles, commonStyle } from './styles'
-import { Debouncer, filterTasks } from './compute';
+import {
+    Debouncer,
+    calendarDateInZone,
+    filterTasks,
+    labelIdsInUse,
+    msUntilNextRefresh,
+    pruneSelectedLabels,
+} from './compute';
 import { tasksToCsv } from './csv';
+import { ConnectionGeneration, keepIfCurrent, safeUnsubscribe } from './lifecycle';
 import type { TaskTemplate } from './templates';
 import { dialogFooter } from './util';
 import { EntityRegistryEntry, IntegrationConfig, Label, Task } from './types';
@@ -59,10 +67,18 @@ const labelColor = (color?: string): string =>
  * Non-admin users (who only reach the panel when its Admin only option is
  * off) get a view-and-complete panel: the backend rejects every other
  * mutation from them, so those controls are hidden rather than left to fail.
+ *
+ * Staying current: besides the push channel, the panel refetches at the next
+ * local midnight in Home Assistant's time zone (or an earlier next_due
+ * instant) — the backend sends no push when a task merely falls due — and
+ * whenever the websocket reconnects, since pushes sent while it was down are
+ * lost.
  */
 export class TasksPanel extends LitElement {
     @property() hass?: HomeAssistant;
     @property() narrow!: boolean;
+    /** Set by Home Assistant: this panel's registration (url_path). */
+    @property({ attribute: false }) panel?: { url_path?: string };
 
     @state() private _loaded = false;
     @state() private tasks: Task[] = [];
@@ -76,6 +92,8 @@ export class TasksPanel extends LitElement {
     @state() private _groupBy: GroupBy = readStoredGroupBy();
     @state() private _wide = true;
     @state() private _groupsDialogOpen = false;
+    /** Today in Home Assistant's time zone; drives the lists' day math. */
+    @state() private _today = "";
 
     @query('hm-add-task-dialog') private _addDialog?: HMAddTaskDialog;
     @query('hm-edit-dialog') private _editDialog?: HMEditDialog;
@@ -83,7 +101,13 @@ export class TasksPanel extends LitElement {
     @query('hm-template-dialog') private _templateDialog?: HMTemplateDialog;
 
     private _unsubscribe?: () => Promise<void>;
-    private _reload = new Debouncer(() => this._loadData(), RELOAD_DEBOUNCE_MS);
+    private _lifecycle = new ConnectionGeneration();
+    /** The connection the reconnect listener is attached to. */
+    private _connection?: HomeAssistant["connection"];
+    private _refreshTimer?: ReturnType<typeof setTimeout>;
+    private _reload = new Debouncer(() => {
+        this._loadData().catch((e) => console.error("Failed to reload tasks:", e));
+    }, RELOAD_DEBOUNCE_MS);
     private _resizeObserver = new ResizeObserver((entries) => {
         const width = entries[0]?.contentRect.width ?? 0;
         const wide = width >= WIDE_LAYOUT_MIN_WIDTH;
@@ -92,15 +116,23 @@ export class TasksPanel extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        const generation = this._lifecycle.connect();
         this._resizeObserver.observe(this);
-        this._initialize();
+        window.addEventListener("location-changed", this._onLocationChanged);
+        this._initialize(generation);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        // Stales any setup still in flight: it tears down what it creates.
+        this._lifecycle.disconnect();
         this._resizeObserver.disconnect();
+        window.removeEventListener("location-changed", this._onLocationChanged);
         this._reload.cancel();
-        this._unsubscribe?.();
+        this._clearRefreshTimer();
+        this._connection?.removeEventListener("ready", this._onReconnect);
+        this._connection = undefined;
+        safeUnsubscribe(this._unsubscribe);
         this._unsubscribe = undefined;
     }
 
@@ -114,18 +146,42 @@ export class TasksPanel extends LitElement {
                 : this.groups.includes(group);
             if (!exists) this._groupFilter = null;
         }
+        // Likewise a selected label no task carries anymore (removed from
+        // its last task, or deleted): its chip is gone, so it must not keep
+        // filtering the list.
+        if (
+            (changed.has('tasks') || changed.has('registry') || changed.has('labelRegistry'))
+            && this._selectedLabels.length
+        ) {
+            const inUse = new Set(this._labelsInUse.map((label) => label.label_id));
+            this._selectedLabels = pruneSelectedLabels(this._selectedLabels, inUse);
+        }
     }
 
-    private async _initialize() {
+    private async _initialize(generation: number) {
+        const current = () => this._lifecycle.isCurrent(generation);
         // One-time setup: HA components, plus data no task mutation can
         // change. The push path below only refetches what mutations touch.
+        // Every await may outlive this connection; bail out when it did.
         await loadConfigDashboard();
-        this.config = await getConfig(this.hass!);
+        if (!current()) return;
+        const config = await getConfig(this.hass!);
+        if (!current()) return;
+        this.config = config;
         await this._loadData();
+        if (!current()) return;
         this._loaded = true;
         this._openEditFromUrl();
+
+        const connection = this.hass!.connection;
+        connection.addEventListener("ready", this._onReconnect);
+        this._connection = connection;
         try {
-            this._unsubscribe = await subscribeUpdates(this.hass!, () => this._reload.schedule());
+            const unsubscribe = await keepIfCurrent(
+                subscribeUpdates(this.hass!, () => this._reload.schedule()),
+                current,
+            );
+            if (unsubscribe) this._unsubscribe = unsubscribe;
         } catch (e) {
             console.error("Failed to subscribe to task updates:", e);
         }
@@ -145,13 +201,67 @@ export class TasksPanel extends LitElement {
         this.groups = groups;
         this.registry = registry;
         this.labelRegistry = labelRegistry;
+        this._today = this._computeToday();
+        this._scheduleRefresh();
+    }
+
+    private get _timeZone(): string | undefined {
+        return this.hass?.config?.time_zone;
+    }
+
+    private _computeToday(): string {
+        return calendarDateInZone(new Date(), this._timeZone);
+    }
+
+    /**
+     * Refetch when the view next goes stale by itself: at the next local
+     * midnight in Home Assistant's time zone, or an earlier next_due. Re-armed
+     * by every load, so it always reflects the latest tasks.
+     */
+    private _scheduleRefresh() {
+        this._clearRefreshTimer();
+        if (!this.isConnected) return;
+        const delay = msUntilNextRefresh(this.tasks, new Date(), this._timeZone);
+        this._refreshTimer = setTimeout(() => {
+            this._refreshTimer = undefined;
+            // Roll the day over even if the refetch fails.
+            this._today = this._computeToday();
+            this._loadData().catch((e) => {
+                console.error("Failed to refresh tasks:", e);
+                this._scheduleRefresh();
+            });
+        }, delay);
+    }
+
+    private _clearRefreshTimer() {
+        if (this._refreshTimer !== undefined) clearTimeout(this._refreshTimer);
+        this._refreshTimer = undefined;
+    }
+
+    /** The websocket reconnected: pushes sent while it was down are lost. */
+    private _onReconnect = () => {
+        this._reload.schedule();
+    };
+
+    /** In-app navigation (e.g. a notification's Open URL while the panel is open). */
+    private _onLocationChanged = () => {
+        if (this._loaded) this._openEditFromUrl();
+    };
+
+    /** Whether the browser is on this panel's page (not a page being navigated to). */
+    private get _onOwnPage(): boolean {
+        const urlPath = this.panel?.url_path;
+        return !urlPath || window.location.pathname.split("/")[1] === urlPath;
     }
 
     /**
      * Deep link (e.g. a notification's Open URL): open the edit dialog for
      * ?edit=<task_id>, then drop the param so a reload doesn't reopen it.
+     * Handled on load and on in-app navigation to the panel.
      */
     private async _openEditFromUrl() {
+        // Another page may use ?edit= itself (dashboards: ?edit=1).
+        if (!this._onOwnPage) return;
         const url = new URL(window.location.href);
         const taskId = url.searchParams.get('edit');
         if (!taskId) return;
@@ -191,16 +301,15 @@ export class TasksPanel extends LitElement {
 
     private _handleCsvImported(e: CustomEvent) {
         const { created, failures } = e.detail as { created: number; failures: string[] };
-        showToast(this, localize(
-            'panel.dialog.templates.imported', this.hass!.language,
-            '{count}', created,
-        ));
+        const lang = this.hass!.language;
+        // One toast: a second one would replace the first before it's read.
+        const messages = [localize('panel.dialog.templates.imported', lang, '{count}', created)];
         if (failures.length) {
-            showToast(this, localize(
-                'panel.dialog.templates.import_failed', this.hass!.language,
-                '{titles}', failures.join(', '),
+            messages.push(localize(
+                'panel.dialog.templates.import_failed', lang, '{titles}', failures.join(', '),
             ));
         }
+        showToast(this, messages.join(' '));
     }
 
     private _handleExportCsv() {
@@ -275,11 +384,7 @@ export class TasksPanel extends LitElement {
         ) {
             return cache.result;
         }
-        const used = new Set<string>();
-        const taskIds = new Set(this.tasks.map((task) => task.id));
-        this.registry.forEach((entry) => {
-            if (taskIds.has(entry.unique_id)) entry.labels.forEach((id) => used.add(id));
-        });
+        const used = labelIdsInUse(this.tasks, this.registry);
         const result = this.labelRegistry.filter((label) => used.has(label.label_id));
         this._labelsInUseCache = {
             tasks: this.tasks,
@@ -370,6 +475,7 @@ export class TasksPanel extends LitElement {
                                 .groups=${this.groups}
                                 .tasks=${this.tasks}
                                 .dueSoonDays=${this._dueSoonDays}
+                                .today=${this._today}
                                 .selected=${this._groupFilter}
                                 .readonly=${!canManage}
                                 @group-selected=${(e: CustomEvent) => this._groupFilter = e.detail.group}
@@ -401,12 +507,7 @@ export class TasksPanel extends LitElement {
                 @task-added=${this._handleTaskAdded}
                 @browse-templates=${() => this._templateDialog?.open()}
             ></hm-add-task-dialog>
-            <hm-edit-dialog
-                .hass=${this.hass}
-                .registry=${this.registry}
-                .labelRegistry=${this.labelRegistry}
-                .groups=${this.groups}
-            ></hm-edit-dialog>
+            <hm-edit-dialog .hass=${this.hass} .groups=${this.groups}></hm-edit-dialog>
             <hm-move-dialog .hass=${this.hass} .groups=${this.groups}></hm-move-dialog>
             <hm-template-dialog
                 .hass=${this.hass}
@@ -442,6 +543,7 @@ export class TasksPanel extends LitElement {
                 .groups=${this.groups}
                 .heading=${this._heading}
                 .dueSoonDays=${this._dueSoonDays}
+                .today=${this._today}
                 .searchMode=${this._wide ? "header" : "toggle"}
                 .showGroupChips=${!this._wide}
                 .readonly=${!this._canManage}
@@ -453,7 +555,7 @@ export class TasksPanel extends LitElement {
                 @task-edit=${(e: CustomEvent) => this._editDialog?.open(e.detail.taskId)}
                 @task-move=${this._handleMove}
             >
-                ${labels.length ? html`
+                ${labels.length || this._selectedLabels.length ? html`
                     <div slot="filters" class="label-filters">
                         ${labels.map((label) => {
                             const selected = this._selectedLabels.includes(label.label_id);
@@ -520,6 +622,7 @@ export class TasksPanel extends LitElement {
                     .groups=${this.groups}
                     .tasks=${this.tasks}
                     .dueSoonDays=${this._dueSoonDays}
+                    .today=${this._today}
                     manageOnly
                 ></hm-group-nav>
                 ${dialogFooter(html`

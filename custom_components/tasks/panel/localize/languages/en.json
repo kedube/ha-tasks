@@ -2,7 +2,6 @@
     "common": {
         "loading": "Loading...",
         "none": "None",
-        "no_tasks": "No tasks found.",
         "ungrouped": "Ungrouped",
         "cancel": "Cancel",
         "invalid_date": "Invalid date entered."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "\"{title}\" added.",
-            "admin_only": "Only administrators can add tasks."
+            "admin_only": "Only administrators can add tasks.",
+            "default_title": "Add Task",
+            "editor_title": "Title (leave empty for no title)",
+            "card_name": "Tasks: Add Task",
+            "card_description": "Create tasks from a dashboard — the Tasks panel's full add-task form, including trigger types, groups, and optional fields"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Next Due",
                 "actions": {
                     "edit": "Edit",
-                    "move": "Move to group",
-                    "remove": "Remove"
+                    "move": "Move to group"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" marked complete. The next due date was recalculated.",
@@ -146,7 +148,6 @@
                     "remove_error": "Failed to remove the task. See console for details."
                 },
                 "filter": {
-                    "search": "Search tasks...",
                     "templates": "Browse templates",
                     "export": "Export CSV",
                     "clear": "Clear filters"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Cancel",
                     "move": "Move"
+                },
+                "alerts": {
+                    "error": "Failed to move the task. See console for details."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Search templates...",
                 "import_csv": "Import from CSV",
                 "choose_csv": "Choose CSV file",
-                "csv_hint": "Columns: title (required), description, interval_value, interval_type, last_performed (YYYY-MM-DD), icon, group_id",
+                "csv_hint": "Columns: title (required), description, interval_value, interval_type, last_performed (YYYY-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "No importable rows found in the file.",
                 "no_matches": "No templates match your search.",
                 "import_count": "{count, plural, one {Import 1 task} other {Import # tasks}}",
@@ -317,6 +321,21 @@
                     "interval": "Interval",
                     "last_performed": "Last performed",
                     "group": "Group"
+                },
+                "csv_errors": {
+                    "empty_file": "The file is empty.",
+                    "no_title_header": "The header row must include a \"title\" column.",
+                    "missing_title": "Line {line}: missing title.",
+                    "invalid_trigger_type": "Line {line}: invalid trigger_type \"{value}\" (use time, date, count, or runtime).",
+                    "invalid_interval_value": "Line {line}: invalid interval_value \"{value}\".",
+                    "invalid_interval_type": "Line {line}: invalid interval_type \"{value}\".",
+                    "invalid_last_performed": "Line {line}: last_performed must be a real date in YYYY-MM-DD format.",
+                    "invalid_anchor_date": "Line {line}: a fixed-date task needs anchor_date as a real date in YYYY-MM-DD format.",
+                    "invalid_active_months": "Line {line}: active_months must be month numbers from 1 to 12.",
+                    "invalid_count_entity": "Line {line}: a count-based task needs count_entity_id, an on/off entity such as switch.dishwasher.",
+                    "invalid_count_threshold": "Line {line}: count_threshold must be a whole number of at least 1.",
+                    "invalid_runtime_entity": "Line {line}: a runtime-based task needs runtime_entity_id, a sensor such as sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Line {line}: runtime_threshold must be a number greater than 0."
                 }
             }
         },

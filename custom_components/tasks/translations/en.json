@@ -42,5 +42,28 @@
       "title": "Notify service for \"{title}\" is missing",
       "description": "The task \"{title}\" sends notifications via `{service}`, but that service is not available. Notifications for this task will fail until the service returns or the task is updated to use a different notify service."
     }
+  },
+  "exceptions": {
+    "notification_due": {
+      "message": "{title} is due."
+    },
+    "notification_due_soon": {
+      "message": "{title} is due in {days} day(s)."
+    },
+    "notification_overdue": {
+      "message": "{title} is overdue."
+    },
+    "notification_manual": {
+      "message": "{title} notification sent."
+    },
+    "notification_action_complete": {
+      "message": "Mark complete"
+    },
+    "notification_action_snooze": {
+      "message": "Snooze"
+    },
+    "notification_action_open": {
+      "message": "Open"
+    }
   }
 }

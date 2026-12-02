@@ -6,13 +6,15 @@ import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
 import { showToast } from '../toast';
 import { dialogFooter, historyStyles, listNotifyServices, renderHistoryList } from '../util';
-import { loadTask, updateTask } from '../data/websockets';
+import { loadLabelRegistry, loadRegistryEntries, loadTask, updateTask } from '../data/websockets';
 import { renderTaskField, taskFieldStyles } from './task-fields';
+import { calendarDateInZone } from '../compute';
 import {
     basicFields,
-    computeISODate,
+    changedTaskUpdates,
     descriptionField,
     emptyTaskFormData,
+    hasInvalidLastPerformed,
     lastPerformedField,
     notificationFieldList,
     optionalFieldList,
@@ -20,31 +22,50 @@ import {
     taskToFormData,
     validateTaskForm,
 } from '../schema';
-import { EntityRegistryEntry, HistoryEntry, Label, TaskFormData } from '../types';
+import { HistoryEntry, TaskFormData } from '../types';
 
 /**
  * The edit-task dialog. Call open(taskId) to load a task and show it.
  * Fields render through the shared task-field renderer (matching
  * hm-task-form), so inputs line up regardless of selector style.
+ *
+ * Saving sends only the fields the user changed since the dialog opened
+ * (see changedTaskUpdates), so a completion or an entity-settings edit made
+ * meanwhile is never reverted by the dialog's stale copy.
  */
 class HMEditDialog extends LitElement {
     @property() hass?: HomeAssistant;
-    @property({ attribute: false }) registry: EntityRegistryEntry[] = [];
-    @property({ attribute: false }) labelRegistry: Label[] = [];
     @property({ attribute: false }) groups: string[] = [];
 
     @state() private _taskId: string | null = null;
     @state() private _formData: TaskFormData = emptyTaskFormData();
     @state() private _history: HistoryEntry[] = [];
+    private _entityId?: string;
+    /** The update payload of the form as opened, the baseline for a save. */
+    private _initialUpdates: Record<string, any> = {};
+
+    /** Today in Home Assistant's time zone (blank last-performed means today). */
+    private get _today(): string {
+        return calendarDateInZone(new Date(), this.hass?.config?.time_zone);
+    }
 
     public async open(taskId: string) {
         try {
-            const task = await loadTask(this.hass!, taskId);
-            const entity = this.registry.find((entry) => entry.unique_id === task.id);
+            // The registries are refetched rather than taken from the panel:
+            // labels and the area live on the entity registry, which can be
+            // edited outside the panel without any task-change push.
+            const [task, registry, labelRegistry] = await Promise.all([
+                loadTask(this.hass!, taskId),
+                loadRegistryEntries(this.hass!),
+                loadLabelRegistry(this.hass!),
+            ]);
+            const entity = registry.find((entry) => entry.platform === "tasks" && entry.unique_id === task.id);
             const labels = entity
-                ? this.labelRegistry.filter((lr) => entity.labels.includes(lr.label_id))
+                ? labelRegistry.filter((lr) => entity.labels.includes(lr.label_id))
                 : [];
             this._formData = taskToFormData(task, entity, labels);
+            this._initialUpdates = taskFormToUpdates(this._formData, this._today);
+            this._entityId = entity?.entity_id;
             this._history = task.history ?? [];
             this._taskId = task.id;
         } catch (e) {
@@ -60,17 +81,22 @@ class HMEditDialog extends LitElement {
             return;
         }
 
-        const lastPerformedISO = computeISODate(this._formData.last_performed);
-        if (lastPerformedISO === null) {
+        if (hasInvalidLastPerformed(this._formData)) {
             showToast(this, localize("common.invalid_date", this.hass!.language));
             return;
         }
 
+        const updates = changedTaskUpdates(
+            this._initialUpdates,
+            taskFormToUpdates(this._formData, this._today),
+        );
+        if (!Object.keys(updates).length) {
+            this._close();
+            return;
+        }
+
         try {
-            await updateTask(this.hass!, {
-                task_id: this._taskId,
-                updates: taskFormToUpdates(this._formData, lastPerformedISO),
-            });
+            await updateTask(this.hass!, { task_id: this._taskId, updates });
             this._close();
         } catch (e) {
             console.error("Failed to update task:", e);
@@ -81,17 +107,18 @@ class HMEditDialog extends LitElement {
     private _close() {
         this._taskId = null;
         this._formData = emptyTaskFormData();
+        this._initialUpdates = {};
+        this._entityId = undefined;
         this._history = [];
     }
 
     /** Send the task's notification now (uses the last saved settings). */
     private async _handleTestNotification() {
-        const entity = this.registry.find((entry) => entry.unique_id === this._taskId);
-        if (!entity) return;
+        if (!this._entityId) return;
 
         try {
             await this.hass!.callService("tasks", "send_task_notification", {
-                entity_id: entity.entity_id,
+                entity_id: this._entityId,
             });
         } catch (e) {
             console.error("Failed to send test notification:", e);

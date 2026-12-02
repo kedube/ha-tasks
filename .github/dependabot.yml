@@ -21,13 +21,21 @@ updates:
       - dependency-name: "pytest-cov"
       - dependency-name: "home-assistant-frontend"
 
+  # The browser smoke test's pins (latest stable Home Assistant, playwright).
+  # A separate entry because the one above must never bump homeassistant; the
+  # file sits two levels down so the "/" entry doesn't pick it up as well.
+  - package-ecosystem: "pip"
+    directory: "/scripts/smoke"
+    schedule:
+      interval: "daily"
+
   - package-ecosystem: "npm"
     directory: "/custom_components/tasks/panel"
     schedule:
       interval: "monthly"
     groups:
-      # One grouped PR per month; the rebuild-panel workflow regenerates
-      # dist/main.js on it so the CI bundle drift check passes.
+      # One grouped PR per month; the rebuild-panel workflow regenerates the
+      # dist/ bundles on it so the CI bundle drift check passes.
       panel-dependencies:
         patterns:
           - "*"

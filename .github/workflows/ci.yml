@@ -11,8 +11,12 @@ on:
 
 permissions: {}
 
+# Keyed on the event too: a scheduled or manually dispatched run queued
+# behind a push run on main would otherwise replace (cancel) it, and only a
+# push run's success triggers the Release workflow. workflow_dispatch runs on
+# any ref — the rebuild-panel workflow uses that to test its pushed commits.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -92,11 +96,15 @@ jobs:
 
   # Early warning: run the suite against the newest Home Assistant (including
   # pre-releases) so upstream breaking changes surface before users hit them.
-  # Scheduled-only and non-blocking — a red run here is a heads-up, not a gate.
+  # Scheduled or run by hand, and non-blocking — a red run here is a
+  # heads-up, not a gate. Skipped on the runs the rebuild-panel workflow
+  # dispatches for dependabot's rebuilt bundles.
   ha-next:
     name: HA next (early warning)
     runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]')
     continue-on-error: true
 
     steps:
@@ -132,7 +140,7 @@ jobs:
       - name: Install playwright
         if: ${{ !cancelled() }}
         run: |
-          pip install playwright
+          pip install "$(grep -E '^playwright==' scripts/smoke/requirements.txt)"
           python -m playwright install --with-deps chromium
 
       - name: Browser smoke test against HA next
@@ -141,10 +149,17 @@ jobs:
 
   # The only check that exercises the real frontend: boots HA, logs in with
   # a browser, adds a task, and creates a group. Catches component removals
-  # and rendering regressions that pytest structurally cannot see.
+  # and rendering regressions that pytest structurally cannot see. Runs
+  # against the pinned current Home Assistant (scripts/smoke/requirements.txt,
+  # bumped by dependabot) and the oldest one users may run (hacs.json), whose
+  # frontend takes the panel's fallback paths.
   smoke:
-    name: Browser smoke test
+    name: Browser smoke test (${{ matrix.home-assistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        home-assistant: [pinned, minimum]
 
     steps:
       - name: Check out code
@@ -155,6 +170,7 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
+          cache-dependency-path: scripts/smoke/requirements.txt
 
       # HA 2026.11+ refuses to start outside a venv or container.
       - name: Create virtual environment
@@ -163,7 +179,18 @@ jobs:
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       - name: Install Home Assistant and playwright
-        run: pip install homeassistant colorlog playwright
+        env:
+          TARGET: ${{ matrix.home-assistant }}
+        run: |
+          requirements=scripts/smoke/requirements.txt
+          if [ "$TARGET" = "minimum" ]; then
+            min_ha="$(python -c 'import json; print(json.load(open("hacs.json"))["homeassistant"])')"
+            requirements="$RUNNER_TEMP/smoke-requirements.txt"
+            grep -v '^homeassistant==' scripts/smoke/requirements.txt > "$requirements"
+            echo "homeassistant==$min_ha" >> "$requirements"
+          fi
+          pip install -r "$requirements"
+          pip show homeassistant playwright | grep -E '^(Name|Version)'
 
       - name: Install chromium
         run: python -m playwright install --with-deps chromium
@@ -177,7 +204,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoke-panel-screenshot
+          name: smoke-panel-screenshot-${{ matrix.home-assistant }}
           path: /tmp/hm_smoke_panel.png
           if-no-files-found: ignore
 

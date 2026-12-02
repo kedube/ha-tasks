@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as mdi from '@mdi/js';
 
 import { TASK_TEMPLATES, TEMPLATE_CATEGORIES } from '../src/templates';
 import { INTERVAL_TYPES } from '../src/types';
@@ -23,6 +24,20 @@ describe('template library', () => {
             expect(template.icon).toMatch(/^mdi:[a-z0-9-]+$/);
             expect(TEMPLATE_CATEGORIES).toContain(template.category);
         }
+    });
+
+    it('every icon exists in the Material Design Icons set', () => {
+        // "mdi:air-filter" is exported by @mdi/js as mdiAirFilter. A name
+        // that isn't renders as a blank icon, in the library and on every
+        // task created from the template.
+        const exportName = (icon: string) => 'mdi' + icon.slice('mdi:'.length)
+            .split('-')
+            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+            .join('');
+        const missing = TASK_TEMPLATES
+            .map((template) => template.icon)
+            .filter((icon) => !(exportName(icon) in mdi));
+        expect(missing).toEqual([]);
     });
 
     it('every category is used and localized', () => {

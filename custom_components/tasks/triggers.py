@@ -321,32 +321,24 @@ class TimeTrigger:
         if first is None:
             return []
         first_date = dt_util.as_local(first).date()
-        if task.active_months:
-            # Seasonal repetitions chain from the previous *adjusted*
-            # occurrence (assume completed on its due date, add the interval,
-            # skip to the next active month), so they cannot be expressed as
-            # anchor + k * interval. Memoized so _project_future's sequential
-            # occurrence_at(k) calls stay O(1) each.
-            memo: dict[int, date] = {0: first_date}
+        # Each repetition chains from the previous occurrence — "completed on
+        # its due date, plus one interval, then into the next active month" —
+        # exactly what next_due computes after a real completion. It can't be
+        # first + k * interval: a monthly task due Jan 31 completed on Feb 28
+        # is next due Mar 28, not Mar 31, and seasonal skips compound.
+        # Memoized so _project_future's sequential occurrence_at(k) calls stay
+        # O(1) each.
+        step = _interval_offset(task.interval_type, task.interval_value, 1)
+        memo: dict[int, date] = {0: first_date}
 
-            def occurrence_at(k: int) -> date:
-                for i in range(len(memo), k + 1):
-                    memo[i] = _advance_to_active_month(
-                        memo[i - 1]
-                        + _interval_offset(task.interval_type, task.interval_value, 1),
-                        task.active_months,
-                    )
-                return memo[k]
+        def occurrence_at(k: int) -> date:
+            for i in range(len(memo), k + 1):
+                memo[i] = _advance_to_active_month(
+                    memo[i - 1] + step, task.active_months
+                )
+            return memo[k]
 
-            return _project_future(occurrence_at, horizon, limit)
-        return _project_future(
-            lambda k: (
-                first_date
-                + _interval_offset(task.interval_type, task.interval_value, k)
-            ),
-            horizon,
-            limit,
-        )
+        return _project_future(occurrence_at, horizon, limit)
 
     def progress(self, hass: HomeAssistant, task: Task) -> tuple[float, float] | None:
         """Return (current, target) progress toward due, if applicable."""
@@ -575,10 +567,14 @@ class RuntimeTrigger(TimeTrigger):
         # A pending (None) baseline hasn't been captured yet — no progress.
         if value is None or task.runtime_baseline is None:
             return 0
-        # A value below the recorded baseline means the source sensor was
-        # reset externally; treat the baseline as 0 so progress stays sane.
-        baseline = task.runtime_baseline if value >= task.runtime_baseline else 0
-        return round(value - baseline, 2)
+        # A value below the baseline is unconfirmed: a glitch, or a sensor
+        # reset the runtime watcher commits (carrying the progress so far)
+        # once a second low reading confirms it. Count nothing for it —
+        # reading it as progress from 0 could flash the task due on a glitch
+        # to a mid value, and would restart the count on a real reset.
+        if value < task.runtime_baseline:
+            return 0
+        return round(value - task.runtime_baseline, 2)
 
     def initialize(self, hass: HomeAssistant, task: Task) -> None:
         """

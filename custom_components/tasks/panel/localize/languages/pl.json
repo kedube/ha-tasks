@@ -2,7 +2,6 @@
     "common": {
         "loading": "Ładowanie...",
         "none": "Brak",
-        "no_tasks": "Nie znaleziono zadań.",
         "ungrouped": "Bez grupy",
         "cancel": "Anuluj",
         "invalid_date": "Wprowadzono nieprawidłową datę."
@@ -35,7 +34,11 @@
     "card": {
         "add_task": {
             "added": "Dodano \"{title}\".",
-            "admin_only": "Tylko administratorzy mogą dodawać zadania."
+            "admin_only": "Tylko administratorzy mogą dodawać zadania.",
+            "default_title": "Dodaj zadanie",
+            "editor_title": "Tytuł (pozostaw puste, aby nie wyświetlać tytułu)",
+            "card_name": "Tasks: Dodaj zadanie",
+            "card_description": "Twórz zadania z poziomu dashboardu za pomocą pełnego formularza panelu Tasks, w tym typów wyzwalaczy, grup i pól opcjonalnych"
         }
     },
     "panel": {
@@ -137,8 +140,7 @@
                 "next": "Następny termin",
                 "actions": {
                     "edit": "Edytuj",
-                    "move": "Przenieś do grupy",
-                    "remove": "Usuń"
+                    "move": "Przenieś do grupy"
                 },
                 "alerts": {
                     "complete_success": "\"{title}\" oznaczono jako wykonane. Następny termin został przeliczony.",
@@ -146,7 +148,6 @@
                     "remove_error": "Nie udało się usunąć zadania. Szczegóły w konsoli."
                 },
                 "filter": {
-                    "search": "Szukaj zadań...",
                     "templates": "Przeglądaj szablony",
                     "export": "Eksportuj CSV",
                     "clear": "Wyczyść filtry"
@@ -283,6 +284,9 @@
                 "actions": {
                     "cancel": "Anuluj",
                     "move": "Przenieś"
+                },
+                "alerts": {
+                    "error": "Nie udało się przenieść zadania. Szczegóły w konsoli."
                 }
             },
             "confirm_complete": {
@@ -306,7 +310,7 @@
                 "search": "Szukaj szablonów...",
                 "import_csv": "Importuj z CSV",
                 "choose_csv": "Wybierz plik CSV",
-                "csv_hint": "Kolumny: title (wymagana), description, interval_value, interval_type, last_performed (RRRR-MM-DD), icon, group_id",
+                "csv_hint": "Kolumny: title (wymagana), description, interval_value, interval_type, last_performed (RRRR-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
                 "csv_empty": "Nie znaleziono wierszy do zaimportowania.",
                 "no_matches": "Żaden szablon nie pasuje do wyszukiwania.",
                 "import_count": "{count, plural, one {Importuj 1 zadanie} few {Importuj # zadania} many {Importuj # zadań} other {Importuj # zadania}}",
@@ -317,6 +321,21 @@
                     "interval": "Interwał",
                     "last_performed": "Ostatnio wykonano",
                     "group": "Grupa"
+                },
+                "csv_errors": {
+                    "empty_file": "Plik jest pusty.",
+                    "no_title_header": "Wiersz nagłówka musi zawierać kolumnę \"title\".",
+                    "missing_title": "Wiersz {line}: brak tytułu.",
+                    "invalid_trigger_type": "Wiersz {line}: nieprawidłowy trigger_type \"{value}\" (użyj time, date, count lub runtime).",
+                    "invalid_interval_value": "Wiersz {line}: nieprawidłowa wartość interval_value \"{value}\".",
+                    "invalid_interval_type": "Wiersz {line}: nieprawidłowy interval_type \"{value}\".",
+                    "invalid_last_performed": "Wiersz {line}: last_performed musi być istniejącą datą w formacie RRRR-MM-DD.",
+                    "invalid_anchor_date": "Wiersz {line}: zadanie ze stałą datą wymaga anchor_date jako istniejącej daty w formacie RRRR-MM-DD.",
+                    "invalid_active_months": "Wiersz {line}: active_months muszą być numerami miesięcy od 1 do 12.",
+                    "invalid_count_entity": "Wiersz {line}: zadanie oparte na liczbie użyć wymaga count_entity_id, encji typu włącz/wyłącz, np. switch.dishwasher.",
+                    "invalid_count_threshold": "Wiersz {line}: count_threshold musi być liczbą całkowitą nie mniejszą niż 1.",
+                    "invalid_runtime_entity": "Wiersz {line}: zadanie oparte na czasie pracy wymaga runtime_entity_id, czujnika, np. sensor.furnace_runtime.",
+                    "invalid_runtime_threshold": "Wiersz {line}: runtime_threshold musi być liczbą większą od 0."
                 }
             }
         },
