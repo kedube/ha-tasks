@@ -6,4 +6,4 @@
 # supported Home Assistant comes from hacs.json instead.
 homeassistant==2026.11.3
 colorlog==6.12.0
-playwright==1.65.2
+playwright==1.65.3
