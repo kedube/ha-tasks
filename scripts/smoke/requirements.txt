@@ -4,6 +4,6 @@
 # requests, where the smoke test runs against the new version before it lands
 # (see the /scripts/smoke entry in .github/dependabot.yml). The minimum
 # supported Home Assistant comes from hacs.json instead.
-homeassistant==2026.11.3
+homeassistant==2026.12.0
 colorlog==6.12.0
 playwright==1.65.2
