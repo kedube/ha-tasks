@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "A entidade monitorada de \"{title}\" está ausente",
-      "description": "A tarefa \"{title}\" monitora `{entity_id}`, mas essa entidade não existe mais. O contador ou o progresso de tempo de uso da tarefa não avançará até que a entidade retorne ou a tarefa seja atualizada para monitorar outra entidade."
+      "description": "A tarefa \"{title}\" monitora `{entity_id}`, mas essa entidade não existe mais. A tarefa não poderá vencer até que a entidade retorne ou a tarefa seja atualizada para monitorar outra entidade."
     },
     "missing_notify_service": {
       "title": "O serviço de notificação de \"{title}\" está ausente",

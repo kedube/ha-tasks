@@ -16,13 +16,22 @@
         "year": "Anno",
         "years": "Anni",
         "every_uses": "Ogni {value} utilizzi",
-        "every_runtime": "Ogni {value} di funzionamento"
+        "every_runtime": "Ogni {value} di funzionamento",
+        "when_is": "Quando è {value}",
+        "when_above": "Quando supera {value}",
+        "when_below": "Quando scende sotto {value}"
     },
     "trigger_types": {
         "time": "Basato sul tempo",
         "date": "Data fissa",
         "count": "Basato sul conteggio",
-        "runtime": "Basato sul tempo di funzionamento"
+        "runtime": "Basato sul tempo di funzionamento",
+        "state": "Stato di un'entità"
+    },
+    "state_conditions": {
+        "is": "È",
+        "above": "È superiore a",
+        "below": "È inferiore a"
     },
     "notifications": {
         "when": {
@@ -92,6 +101,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Soglia tempo di funzionamento"
+                    },
+                    "state_entity_id": {
+                        "heading": "Entità monitorata"
+                    },
+                    "state_condition": {
+                        "heading": "Condizione"
+                    },
+                    "state_value": {
+                        "heading": "Stato o numero"
                     },
                     "group_id": {
                         "heading": "Gruppo",
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Soglia tempo di funzionamento"
                     },
+                    "state_entity_id": {
+                        "heading": "Entità monitorata"
+                    },
+                    "state_condition": {
+                        "heading": "Condizione"
+                    },
+                    "state_value": {
+                        "heading": "Stato o numero"
+                    },
                     "title": {
                         "heading": "Titolo"
                     },
@@ -293,6 +320,7 @@
                 "title": "Contrassegna attività come completata",
                 "message": "Contrassegnare \"{title}\" come completata? L'ultima esecuzione sarà reimpostata a oggi e la prossima scadenza sarà ricalcolata in base all'intervallo {interval}.",
                 "message_progress": "Contrassegnare \"{title}\" come completata? L'avanzamento ({interval}) ripartirà da zero.",
+                "message_state": "Contrassegnare \"{title}\" come completata? Scadrà di nuovo la prossima volta che la sua entità raggiungerà lo stato impostato.",
                 "note_label": "Nota (facoltativa)",
                 "actions": {
                     "confirm": "Contrassegna come completata"
@@ -310,7 +338,7 @@
                 "search": "Cerca modelli...",
                 "import_csv": "Importa da CSV",
                 "choose_csv": "Scegli file CSV",
-                "csv_hint": "Colonne: title (obbligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-GG), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Colonne: title (obbligatoria), description, interval_value, interval_type, last_performed (AAAA-MM-GG), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "Nessuna riga importabile trovata nel file.",
                 "no_matches": "Nessun modello corrisponde alla ricerca.",
                 "import_count": "{count, plural, one {Importa 1 attività} other {Importa # attività}}",
@@ -326,7 +354,7 @@
                     "empty_file": "Il file è vuoto.",
                     "no_title_header": "La riga di intestazione deve includere una colonna \"title\".",
                     "missing_title": "Riga {line}: titolo mancante.",
-                    "invalid_trigger_type": "Riga {line}: trigger_type \"{value}\" non valido (usa time, date, count o runtime).",
+                    "invalid_trigger_type": "Riga {line}: trigger_type \"{value}\" non valido (usa time, date, count, runtime o state).",
                     "invalid_interval_value": "Riga {line}: interval_value \"{value}\" non valido.",
                     "invalid_interval_type": "Riga {line}: interval_type \"{value}\" non valido.",
                     "invalid_last_performed": "Riga {line}: last_performed deve essere una data reale nel formato AAAA-MM-GG.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Riga {line}: un'attività basata sul conteggio richiede count_entity_id, un'entità acceso/spento come switch.dishwasher.",
                     "invalid_count_threshold": "Riga {line}: count_threshold deve essere un numero intero pari almeno a 1.",
                     "invalid_runtime_entity": "Riga {line}: un'attività basata sul tempo di funzionamento richiede runtime_entity_id, un sensore come sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Riga {line}: runtime_threshold deve essere un numero maggiore di 0."
+                    "invalid_runtime_threshold": "Riga {line}: runtime_threshold deve essere un numero maggiore di 0.",
+                    "invalid_state_entity": "Riga {line}: un'attività basata sullo stato richiede state_entity_id, un'entità come binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Riga {line}: state_condition \"{value}\" non valido (usa is, above o below).",
+                    "invalid_state_value": "Riga {line}: state_value deve essere uno stato come on, o un numero per above e below."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Scade oggi",
+            "due_now": "Da fare ora",
+            "not_due": "Non in scadenza",
             "days_overdue": "{count, plural, one {1 giorno di ritardo} other {# giorni di ritardo}}",
             "days_left": "{count, plural, one {Scade tra 1 giorno} other {# giorni rimanenti}}",
             "search": "Cerca attività...",

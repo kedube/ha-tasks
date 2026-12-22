@@ -119,6 +119,7 @@ A task's trigger type decides when it comes due:
 | **Fixed date** | a date on the calendar arrives, such as every October 1 | moves on to the next date |
 | **Count-based** | a device you pick has turned on a set number of times | resets the count to zero |
 | **Runtime-based** | a sensor you pick has gone up by a set amount, such as 50 hours of running time | starts counting again from the sensor's current value |
+| **Entity state** | an entity you pick is in a set state, or above or below a number | clears the task until the entity gets there again |
 
 - **Fixed-date** tasks suit seasonal jobs, such as winterizing the sprinklers every October 1. Pick an **Anchor date** and how often it repeats:
   - The date stays October 1, whenever you actually did the job last.
@@ -129,6 +130,11 @@ A task's trigger type decides when it comes due:
   - The task is never flagged as due, and sends no due or overdue notifications, outside its months.
 - **Count-based** tasks count each time a device turns on, such as "descale the coffee machine every 60 brews". Pick something that switches on and off, such as a switch, light, or binary sensor; the panel only offers those. The panel shows progress as `current / target`, and the count can also be changed with a [service call](#services).
 - **Runtime-based** tasks watch a number that keeps growing, such as hours of runtime or liters used. If the sensor resets to a lower value, such as a replaced device or a utility meter starting a new cycle, the task keeps the progress it had made and carries on counting from the new value. A single low reading followed by a normal one is treated as a glitch and ignored.
+- **Entity state** tasks bring in reminders your devices already have, such as a fridge's "replace filter" sensor being on, or a water softener's salt level dropping below 10.
+  - If the entity is already there when you add the task, the task is due right away.
+  - The task clears by itself when the entity does, for example when you reset the filter on the fridge. That isn't logged as a completion.
+  - If you check it off while the entity is still in that state, it stays done until the entity leaves the state and returns to it.
+  - While the entity is `unavailable` or `unknown`, the task stays as it was.
 
 ### Task fields
 
@@ -177,13 +183,14 @@ A task sends at most one notification of each kind per day, in Home Assistant's 
 - **Import from CSV** (in the template dialog) adds many tasks at once from a spreadsheet saved as `.csv`. The file needs a header row. Only `title` is required; leave out any column you don't use:
   - `title` (required)
   - `description`
-  - `trigger_type`: `time`, `date`, `count`, or `runtime` (default `time`)
+  - `trigger_type`: `time`, `date`, `count`, `runtime`, or `state` (default `time`)
   - `interval_value` (default 30) and `interval_type`: `days`, `weeks`, `months`, or `years` (default `days`), for time-based and fixed-date tasks
   - `last_performed`: `YYYY-MM-DD` (default today; on a fixed-date task, blank leaves the anchor date pending, as in the add form)
   - `anchor_date`: `YYYY-MM-DD`, required for fixed-date tasks
   - `active_months`: month numbers separated by spaces, such as `4 5 10`, for seasonal time-based tasks
   - `count_entity_id` and `count_threshold`, required for count-based tasks: something that switches on and off, and a whole number of at least 1
   - `runtime_entity_id` and `runtime_threshold`, required for runtime-based tasks: a sensor, and a number above 0
+  - `state_entity_id` and `state_value`, required for entity state tasks: an entity, and a state such as `on`. `state_condition` is `is` (default), `above`, or `below`; the last two need a number in `state_value`
   - `icon`
   - `group_id`
 
@@ -244,15 +251,16 @@ Entity IDs are named after the device and the task title, for example `binary_se
 
 A task's attributes depend on its trigger type:
 
-| Attribute | Time | Date | Count | Runtime |
-| --- | :-: | :-: | :-: | :-: |
-| `trigger_type`, `last_performed`, `description` | ✓ | ✓ | ✓ | ✓ |
-| `tag_id` (when an NFC tag is set) | ✓ | ✓ | ✓ | ✓ |
-| `interval_value`, `interval_type`, `next_due`, `days_until_due` | ✓ | ✓ | | |
-| `anchor_date` | | ✓ | | |
-| `active_months` (when a season is set) | ✓ | | | |
-| `current_count`, `count_threshold`, `count_entity_id` | | | ✓ | |
-| `runtime_entity_id`, `runtime_threshold`, `runtime_baseline`, `runtime_current`, `runtime_delta` | | | | ✓ |
+| Attribute | Time | Date | Count | Runtime | State |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| `trigger_type`, `last_performed`, `description` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `tag_id` (when an NFC tag is set) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `interval_value`, `interval_type`, `next_due`, `days_until_due` | ✓ | ✓ | | | |
+| `anchor_date` | | ✓ | | | |
+| `active_months` (when a season is set) | ✓ | | | | |
+| `current_count`, `count_threshold`, `count_entity_id` | | | ✓ | | |
+| `runtime_entity_id`, `runtime_threshold`, `runtime_baseline`, `runtime_current`, `runtime_delta` | | | | ✓ | |
+| `state_entity_id`, `state_condition`, `state_value` | | | | | ✓ |
 
 `days_until_due` counts calendar days until the task is due: `0` means today and negative numbers mean overdue. That keeps automation conditions simple, for example `{{ state_attr('binary_sensor.tasks_clean_gutters', 'days_until_due') <= 3 }}`.
 
@@ -274,7 +282,7 @@ A task's attributes depend on its trigger type:
 `calendar.tasks` shows every time-based and fixed-date task as an all-day event, a year ahead. That's the next due date plus the expected repeats after it, assuming each is done on time.
 
 - Use it in the Calendar dashboard, calendar cards, [calendar-trigger automations](https://www.home-assistant.io/docs/automation/trigger/#calendar-trigger), and `calendar.get_events`.
-- Count- and runtime-based tasks don't have due dates, so they don't appear.
+- Count-based, runtime-based, and entity state tasks don't have due dates, so they don't appear.
 - Overdue tasks stay on their original due date.
 
 ### Completion history

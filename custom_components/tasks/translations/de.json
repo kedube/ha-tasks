@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "Überwachte Entität für \"{title}\" fehlt",
-      "description": "Die Aufgabe \"{title}\" überwacht `{entity_id}`, aber diese Entität existiert nicht mehr. Der Zähler bzw. Laufzeitfortschritt der Aufgabe wird nicht weiterlaufen, bis die Entität zurückkehrt oder die Aufgabe auf eine andere Entität umgestellt wird."
+      "description": "Die Aufgabe \"{title}\" überwacht `{entity_id}`, aber diese Entität existiert nicht mehr. Die Aufgabe kann nicht fällig werden, bis die Entität zurückkehrt oder die Aufgabe auf eine andere Entität umgestellt wird."
     },
     "missing_notify_service": {
       "title": "Benachrichtigungsdienst für \"{title}\" fehlt",

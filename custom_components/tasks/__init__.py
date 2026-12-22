@@ -210,8 +210,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TasksConfigEntry) -> boo
         hass.bus.async_listen(EVENT_TAG_SCANNED, handle_tag_scanned_event)
     )
 
-    # Watch the entities referenced by count- and runtime-based tasks, and
-    # re-evaluate the watch list whenever tasks change.
+    # Watch the entities referenced by count-, runtime-, and state-based tasks,
+    # and re-evaluate the watch list whenever tasks change.
     _async_setup_watchers(hass, data)
 
     @callback
@@ -574,7 +574,7 @@ def _track_runtime_reading(
 @callback
 def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
     """
-    (Re)subscribe targeted state listeners for count/runtime tasks.
+    (Re)subscribe targeted state listeners for count/runtime/state tasks.
 
     Uses async_track_state_change_event keyed to the exact entities the tasks
     reference, so unrelated state changes never reach these callbacks.
@@ -588,6 +588,7 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
 
     count_map: dict[str, list[str]] = {}
     runtime_map: dict[str, list[str]] = {}
+    state_map: dict[str, list[str]] = {}
     for task in store.tasks.values():
         entity_id = get_trigger(task.trigger_type).watched_entity(task)
         if not entity_id:
@@ -599,6 +600,8 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
             count_map.setdefault(entity_id, []).append(task.id)
         elif task.trigger_type == "runtime":
             runtime_map.setdefault(entity_id, []).append(task.id)
+        elif task.trigger_type == "state":
+            state_map.setdefault(entity_id, []).append(task.id)
 
     # Keep reading histories across rebuilds, drop those of tasks that no
     # longer watch a runtime sensor, and seed new ones with the sensor's
@@ -685,3 +688,26 @@ def _async_setup_watchers(hass: HomeAssistant, data: TasksData) -> None:
                 hass, list(runtime_map), handle_runtime_event
             )
         )
+
+    if state_map:
+
+        @callback
+        def handle_state_event(event: Event) -> None:
+            # A removed entity (no new state) keeps the last known condition,
+            # like an unavailable one; Repairs reports it as missing.
+            new_state = event.data.get("new_state")
+            if new_state is None:
+                return
+            for task_id in state_map.get(event.data["entity_id"], []):
+                store.observe_state(task_id, new_state.state)
+
+        data.unsub_watchers.append(
+            async_track_state_change_event(hass, list(state_map), handle_state_event)
+        )
+
+        # Catch up on changes made while nothing was listening (Home Assistant
+        # was down, or the integration was reloading).
+        for entity_id, task_ids in state_map.items():
+            if (state := hass.states.get(entity_id)) is not None:
+                for task_id in task_ids:
+                    store.observe_state(task_id, state.state)

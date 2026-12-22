@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "Falta la entidad vigilada para \"{title}\"",
-      "description": "La tarea \"{title}\" vigila `{entity_id}`, pero esa entidad ya no existe. El contador o el progreso de tiempo de funcionamiento de la tarea no avanzará hasta que la entidad vuelva a existir o la tarea se actualice para vigilar otra entidad."
+      "description": "La tarea \"{title}\" vigila `{entity_id}`, pero esa entidad ya no existe. La tarea no podrá vencer hasta que la entidad vuelva a existir o la tarea se actualice para vigilar otra entidad."
     },
     "missing_notify_service": {
       "title": "Falta el servicio de notificación para \"{title}\"",

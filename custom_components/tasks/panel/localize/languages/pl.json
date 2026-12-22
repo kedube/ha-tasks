@@ -16,13 +16,22 @@
         "year": "Rok",
         "years": "Lata",
         "every_uses": "Co {value} użyć",
-        "every_runtime": "Co {value} czasu pracy"
+        "every_runtime": "Co {value} czasu pracy",
+        "when_is": "Gdy {value}",
+        "when_above": "Gdy powyżej {value}",
+        "when_below": "Gdy poniżej {value}"
     },
     "trigger_types": {
         "time": "Na podstawie czasu",
         "date": "Stała data",
         "count": "Na podstawie liczby użyć",
-        "runtime": "Na podstawie czasu pracy"
+        "runtime": "Na podstawie czasu pracy",
+        "state": "Stan encji"
+    },
+    "state_conditions": {
+        "is": "Jest",
+        "above": "Jest powyżej",
+        "below": "Jest poniżej"
     },
     "notifications": {
         "when": {
@@ -92,6 +101,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Próg czasu pracy"
+                    },
+                    "state_entity_id": {
+                        "heading": "Obserwowana encja"
+                    },
+                    "state_condition": {
+                        "heading": "Warunek"
+                    },
+                    "state_value": {
+                        "heading": "Stan lub liczba"
                     },
                     "group_id": {
                         "heading": "Grupa",
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Próg czasu pracy"
                     },
+                    "state_entity_id": {
+                        "heading": "Obserwowana encja"
+                    },
+                    "state_condition": {
+                        "heading": "Warunek"
+                    },
+                    "state_value": {
+                        "heading": "Stan lub liczba"
+                    },
                     "title": {
                         "heading": "Tytuł"
                     },
@@ -293,6 +320,7 @@
                 "title": "Oznacz zadanie jako wykonane",
                 "message": "Oznaczyć \"{title}\" jako wykonane? Data ostatniego wykonania zostanie ustawiona na dziś, a następny termin zostanie przeliczony na podstawie interwału {interval}.",
                 "message_progress": "Oznaczyć \"{title}\" jako wykonane? Postęp ({interval}) zacznie się od nowa.",
+                "message_state": "Oznaczyć \"{title}\" jako wykonane? Termin nadejdzie ponownie, gdy encja znów osiągnie ustawiony stan.",
                 "note_label": "Notatka (opcjonalnie)",
                 "actions": {
                     "confirm": "Oznacz jako wykonane"
@@ -310,7 +338,7 @@
                 "search": "Szukaj szablonów...",
                 "import_csv": "Importuj z CSV",
                 "choose_csv": "Wybierz plik CSV",
-                "csv_hint": "Kolumny: title (wymagana), description, interval_value, interval_type, last_performed (RRRR-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Kolumny: title (wymagana), description, interval_value, interval_type, last_performed (RRRR-MM-DD), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "Nie znaleziono wierszy do zaimportowania.",
                 "no_matches": "Żaden szablon nie pasuje do wyszukiwania.",
                 "import_count": "{count, plural, one {Importuj 1 zadanie} few {Importuj # zadania} many {Importuj # zadań} other {Importuj # zadania}}",
@@ -326,7 +354,7 @@
                     "empty_file": "Plik jest pusty.",
                     "no_title_header": "Wiersz nagłówka musi zawierać kolumnę \"title\".",
                     "missing_title": "Wiersz {line}: brak tytułu.",
-                    "invalid_trigger_type": "Wiersz {line}: nieprawidłowy trigger_type \"{value}\" (użyj time, date, count lub runtime).",
+                    "invalid_trigger_type": "Wiersz {line}: nieprawidłowy trigger_type \"{value}\" (użyj time, date, count, runtime lub state).",
                     "invalid_interval_value": "Wiersz {line}: nieprawidłowa wartość interval_value \"{value}\".",
                     "invalid_interval_type": "Wiersz {line}: nieprawidłowy interval_type \"{value}\".",
                     "invalid_last_performed": "Wiersz {line}: last_performed musi być istniejącą datą w formacie RRRR-MM-DD.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Wiersz {line}: zadanie oparte na liczbie użyć wymaga count_entity_id, encji typu włącz/wyłącz, np. switch.dishwasher.",
                     "invalid_count_threshold": "Wiersz {line}: count_threshold musi być liczbą całkowitą nie mniejszą niż 1.",
                     "invalid_runtime_entity": "Wiersz {line}: zadanie oparte na czasie pracy wymaga runtime_entity_id, czujnika, np. sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Wiersz {line}: runtime_threshold musi być liczbą większą od 0."
+                    "invalid_runtime_threshold": "Wiersz {line}: runtime_threshold musi być liczbą większą od 0.",
+                    "invalid_state_entity": "Wiersz {line}: zadanie oparte na stanie wymaga state_entity_id, encji takiej jak binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Wiersz {line}: nieprawidłowy state_condition \"{value}\" (użyj is, above lub below).",
+                    "invalid_state_value": "Wiersz {line}: state_value musi być stanem, np. on, albo liczbą dla above i below."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Termin dzisiaj",
+            "due_now": "Do zrobienia teraz",
+            "not_due": "Jeszcze nie teraz",
             "days_overdue": "{count, plural, one {1 dzień po terminie} few {# dni po terminie} many {# dni po terminie} other {# dnia po terminie}}",
             "days_left": "{count, plural, one {Termin za 1 dzień} few {Zostały # dni} many {Zostało # dni} other {Zostało # dnia}}",
             "search": "Szukaj zadań...",

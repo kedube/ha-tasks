@@ -16,13 +16,22 @@
         "year": "Ano",
         "years": "Anos",
         "every_uses": "A cada {value} usos",
-        "every_runtime": "A cada {value} de tempo de uso"
+        "every_runtime": "A cada {value} de tempo de uso",
+        "when_is": "Quando for {value}",
+        "when_above": "Quando passar de {value}",
+        "when_below": "Quando ficar abaixo de {value}"
     },
     "trigger_types": {
         "time": "Por tempo",
         "date": "Data fixa",
         "count": "Por contagem",
-        "runtime": "Por tempo de uso"
+        "runtime": "Por tempo de uso",
+        "state": "Estado de uma entidade"
+    },
+    "state_conditions": {
+        "is": "É",
+        "above": "É maior que",
+        "below": "É menor que"
     },
     "notifications": {
         "when": {
@@ -92,6 +101,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Limite de tempo de uso"
+                    },
+                    "state_entity_id": {
+                        "heading": "Entidade monitorada"
+                    },
+                    "state_condition": {
+                        "heading": "Condição"
+                    },
+                    "state_value": {
+                        "heading": "Estado ou número"
                     },
                     "group_id": {
                         "heading": "Grupo",
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Limite de tempo de uso"
                     },
+                    "state_entity_id": {
+                        "heading": "Entidade monitorada"
+                    },
+                    "state_condition": {
+                        "heading": "Condição"
+                    },
+                    "state_value": {
+                        "heading": "Estado ou número"
+                    },
                     "title": {
                         "heading": "Título"
                     },
@@ -293,6 +320,7 @@
                 "title": "Marcar tarefa como concluída",
                 "message": "Marcar \"{title}\" como concluída? A última execução será redefinida para hoje e o próximo vencimento será recalculado com base no intervalo de {interval}.",
                 "message_progress": "Marcar \"{title}\" como concluída? O progresso ({interval}) recomeçará do zero.",
+                "message_state": "Marcar \"{title}\" como concluída? Ela vencerá de novo na próxima vez que a entidade atingir o estado definido.",
                 "note_label": "Nota (opcional)",
                 "actions": {
                     "confirm": "Marcar como concluída"
@@ -310,7 +338,7 @@
                 "search": "Pesquisar modelos...",
                 "import_csv": "Importar de CSV",
                 "choose_csv": "Escolher arquivo CSV",
-                "csv_hint": "Colunas: title (obrigatória), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Colunas: title (obrigatória), description, interval_value, interval_type, last_performed (AAAA-MM-DD), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "Nenhuma linha importável encontrada no arquivo.",
                 "no_matches": "Nenhum modelo corresponde à sua pesquisa.",
                 "import_count": "{count, plural, one {Importar 1 tarefa} other {Importar # tarefas}}",
@@ -326,7 +354,7 @@
                     "empty_file": "O arquivo está vazio.",
                     "no_title_header": "A linha de cabeçalho deve incluir uma coluna \"title\".",
                     "missing_title": "Linha {line}: título ausente.",
-                    "invalid_trigger_type": "Linha {line}: trigger_type \"{value}\" inválido (use time, date, count ou runtime).",
+                    "invalid_trigger_type": "Linha {line}: trigger_type \"{value}\" inválido (use time, date, count, runtime ou state).",
                     "invalid_interval_value": "Linha {line}: interval_value \"{value}\" inválido.",
                     "invalid_interval_type": "Linha {line}: interval_type \"{value}\" inválido.",
                     "invalid_last_performed": "Linha {line}: last_performed deve ser uma data válida no formato AAAA-MM-DD.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Linha {line}: uma tarefa por contagem precisa de count_entity_id, uma entidade liga/desliga como switch.dishwasher.",
                     "invalid_count_threshold": "Linha {line}: count_threshold deve ser um número inteiro de pelo menos 1.",
                     "invalid_runtime_entity": "Linha {line}: uma tarefa por tempo de uso precisa de runtime_entity_id, um sensor como sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Linha {line}: runtime_threshold deve ser um número maior que 0."
+                    "invalid_runtime_threshold": "Linha {line}: runtime_threshold deve ser um número maior que 0.",
+                    "invalid_state_entity": "Linha {line}: uma tarefa por estado precisa de state_entity_id, uma entidade como binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Linha {line}: state_condition \"{value}\" inválido (use is, above ou below).",
+                    "invalid_state_value": "Linha {line}: state_value deve ser um estado como on, ou um número para above e below."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Vence hoje",
+            "due_now": "Vence agora",
+            "not_due": "Ainda não vence",
             "days_overdue": "{count, plural, one {1 dia de atraso} other {# dias de atraso}}",
             "days_left": "{count, plural, one {Vence em 1 dia} other {Faltam # dias}}",
             "search": "Pesquisar tarefas...",

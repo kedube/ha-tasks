@@ -55,7 +55,10 @@ export interface EntityRegistryEntry {
     labels: string[];
 }
 
-export type TriggerType = "time" | "date" | "count" | "runtime";
+export type TriggerType = "time" | "date" | "count" | "runtime" | "state";
+
+/** How a state task compares its entity to state_value. */
+export type StateCondition = "is" | "above" | "below";
 
 export type NotifyWhen = "due" | "overdue" | "due_and_overdue";
 
@@ -84,6 +87,9 @@ export interface Task {
     runtime_entity_id?: string;
     runtime_threshold?: number;
     runtime_baseline?: number;
+    state_entity_id?: string | null;
+    state_condition?: StateCondition;
+    state_value?: string | null;
     area_id?: string | null;
     description?: string | null;
     group_id?: string | null;
@@ -121,6 +127,10 @@ export interface TaskFormData {
     count_threshold: number | "";
     runtime_entity_id: string;
     runtime_threshold: number | "";
+    state_entity_id: string;
+    state_condition: StateCondition;
+    // A state name, or the number for above/below (the selectors emit either).
+    state_value: string | number;
     area: string;
     description: string;
     group_id: string;

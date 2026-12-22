@@ -83,6 +83,7 @@ const TRIGGER_ICONS: Record<string, string> = {
     date: "mdi:calendar-star",
     count: "mdi:counter",
     runtime: "mdi:timer-cog-outline",
+    state: "mdi:state-machine",
 };
 
 // Progress ring geometry (40px box, 3px stroke).
@@ -547,7 +548,7 @@ export class HMTaskList extends LitElement {
                                 </span>
                             ` : nothing}
                             <span class="meta-item meta-interval">
-                                <ha-icon icon="mdi:repeat"></ha-icon>${formatTriggerInterval(task, lang)}
+                                <ha-icon icon="mdi:repeat"></ha-icon>${this._intervalLabel(task)}
                             </span>
                         </span>
                     </span>
@@ -568,6 +569,29 @@ export class HMTaskList extends LitElement {
                 ${isExpanded ? this._renderDetails(ct) : nothing}
             </div>
         `;
+    }
+
+    /** A state of the task's watched entity as Home Assistant displays it. */
+    private _formatWatchedState(task: Task, value?: string): string | undefined {
+        const stateObj = task.state_entity_id ? this.hass!.states[task.state_entity_id] : undefined;
+        if (!stateObj) return undefined;
+        // Not in custom-card-helpers' HomeAssistant type.
+        return (this.hass as any).formatEntityState?.(stateObj, value) ?? value ?? stateObj.state;
+    }
+
+    private _intervalLabel(task: Task): string {
+        const stateLabel = task.trigger_type === "state" && task.state_value
+            ? this._formatWatchedState(task, task.state_value)
+            : undefined;
+        return formatTriggerInterval(task, this.hass!.language, stateLabel);
+    }
+
+    /** "Fridge filter: Problem" — the watched entity and its current state. */
+    private _watchedEntityLabel(task: Task): string {
+        const entityId = task.state_entity_id ?? "";
+        const name = this.hass!.states[entityId]?.attributes.friendly_name ?? entityId;
+        const current = this._formatWatchedState(task);
+        return current === undefined ? name : `${name}: ${current}`;
     }
 
     private _renderRing(ct: ComputedTask, bucket: DisplayBucket): TemplateResult {
@@ -615,6 +639,11 @@ export class HMTaskList extends LitElement {
                             <span class="fact-label">${localize('panel.cards.current.next', lang)}</span>
                             <span class="fact-value">${ct.nextDue ? this._formatDate(ct.nextDue) : "—"}</span>
                         </div>
+                    ` : task.trigger_type === "state" ? html`
+                        <div class="fact">
+                            <span class="fact-label">${localize('panel.cards.new.fields.state_entity_id.heading', lang)}</span>
+                            <span class="fact-value">${this._watchedEntityLabel(task)}</span>
+                        </div>
                     ` : html`
                         <div class="fact">
                             <span class="fact-label">${localize('panel.list.progress', lang)}</span>
@@ -624,7 +653,7 @@ export class HMTaskList extends LitElement {
                     `}
                     <div class="fact">
                         <span class="fact-label">${localize('panel.list.repeats', lang)}</span>
-                        <span class="fact-value">${formatTriggerInterval(task, lang)}</span>
+                        <span class="fact-value">${this._intervalLabel(task)}</span>
                     </div>
                     ${area ? html`
                         <div class="fact">

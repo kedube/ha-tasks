@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "L'entité surveillée pour \"{title}\" est introuvable",
-      "description": "La tâche \"{title}\" surveille `{entity_id}`, mais cette entité n'existe plus. Le compteur ou la progression de fonctionnement de la tâche n'avancera pas tant que l'entité ne sera pas de retour ou que la tâche ne sera pas mise à jour pour surveiller une autre entité."
+      "description": "La tâche \"{title}\" surveille `{entity_id}`, mais cette entité n'existe plus. La tâche ne pourra pas arriver à échéance tant que l'entité ne sera pas de retour ou que la tâche ne sera pas mise à jour pour surveiller une autre entité."
     },
     "missing_notify_service": {
       "title": "Le service de notification pour \"{title}\" est introuvable",

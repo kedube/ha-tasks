@@ -18,6 +18,7 @@ import {
     optionalFieldList,
     taskFormToAddPayload,
     validateTaskForm,
+    withFieldChange,
 } from '../schema';
 import { TaskFormData } from '../types';
 
@@ -68,7 +69,7 @@ class HMTaskForm extends LitElement {
 
     private _handleFieldChanged = (name: string, ev: CustomEvent) => {
         ev.stopPropagation();
-        this._formData = { ...this._formData, [name]: ev.detail.value };
+        this._formData = withFieldChange(this._formData, name, ev.detail.value);
     }
 
     private _renderField = (field: any) => renderTaskField({

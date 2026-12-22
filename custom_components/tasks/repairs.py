@@ -1,7 +1,7 @@
 """
 Repair issues for broken task references.
 
-A count/runtime task whose watched entity is gone, or a task whose notify
+A count/runtime/state task whose watched entity is gone, or a task whose notify
 service no longer exists, silently stops doing its job — the trigger never
 advances, or the notification never arrives. These checks surface both as
 Repairs issues (Settings → System → Repairs) and clear them automatically

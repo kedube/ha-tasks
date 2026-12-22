@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "Brak obserwowanej encji dla \"{title}\"",
-      "description": "Zadanie \"{title}\" obserwuje `{entity_id}`, ale ta encja już nie istnieje. Licznik lub postęp czasu pracy zadania nie będzie się zwiększać, dopóki encja nie wróci lub zadanie nie zostanie zaktualizowane, aby obserwować inną encję."
+      "description": "Zadanie \"{title}\" obserwuje `{entity_id}`, ale ta encja już nie istnieje. Termin zadania nie nadejdzie, dopóki encja nie wróci lub zadanie nie zostanie zaktualizowane, aby obserwować inną encję."
     },
     "missing_notify_service": {
       "title": "Brak usługi powiadomień dla \"{title}\"",

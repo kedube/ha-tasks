@@ -133,6 +133,7 @@ create_task:
             - date
             - count
             - runtime
+            - state
     anchor_date:
       name: Anchor Date
       description: Fixed calendar date a "date" task's schedule repeats from.
@@ -201,6 +202,30 @@ create_task:
           min: 0.1
           step: 0.1
           mode: box
+    state_entity_id:
+      name: Watched Entity
+      description: Entity whose state makes the task due ("state" tasks).
+      required: false
+      selector:
+        entity:
+    state_condition:
+      name: State Condition
+      description: How a "state" task compares the entity to the state value (default is).
+      required: false
+      default: is
+      selector:
+        select:
+          options:
+            - is
+            - above
+            - below
+    state_value:
+      name: State Value
+      description: The state that makes a "state" task due, or the number for above/below.
+      required: false
+      example: "on"
+      selector:
+        text:
     labels:
       name: Labels
       description: Home Assistant labels applied to the task's entity.

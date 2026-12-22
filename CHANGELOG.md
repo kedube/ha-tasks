@@ -4,6 +4,16 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
+## Unreleased
+
+- New: **Entity state** tasks come due because of another entity, so
+  reminders your devices already have (a fridge filter sensor, a water
+  softener's salt level) can sit in the same task list. Pick an entity and the
+  state, or the number to be above or below. The task clears by itself when
+  the entity does, and checking it off keeps it done until the entity gets
+  there again. Available in the panel, the Add Task card, CSV files, and
+  `tasks.create_task` (#46).
+
 ## 3.2 — 2026-12-01
 
 - Fixed: when the browser's time zone was ahead of Home Assistant's (for

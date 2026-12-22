@@ -293,3 +293,38 @@ describe('formula injection', () => {
         expect(parsed.tasks.map((task) => task.group_id)).toEqual(values);
     });
 });
+
+describe('state task CSV', () => {
+    const header = 'title,trigger_type,state_entity_id,state_condition,state_value';
+
+    it('round-trips through export and import', () => {
+        const base = { interval_value: 1, interval_type: 'days' as const, last_performed: '2026-01-15T00:00:00+00:00', trigger_type: 'state' as const };
+        const csv = tasksToCsv([
+            { ...base, id: 'a', title: 'Filter', state_entity_id: 'binary_sensor.filter', state_condition: 'is', state_value: 'on' },
+            { ...base, id: 'b', title: 'Drain', state_entity_id: 'sensor.temp', state_condition: 'below', state_value: '-5' },
+        ]);
+        const { tasks, errors } = csvToTasks(parseCsv(csv));
+        expect(errors).toEqual([]);
+        expect(tasks).toEqual([
+            expect.objectContaining({ trigger_type: 'state', state_entity_id: 'binary_sensor.filter', state_condition: 'is', state_value: 'on' }),
+            expect.objectContaining({ trigger_type: 'state', state_entity_id: 'sensor.temp', state_condition: 'below', state_value: '-5' }),
+        ]);
+    });
+
+    it('defaults the condition and reports bad rows', () => {
+        const { tasks, errors } = csvToTasks(parseCsv([
+            header,
+            'A,state,Sensor.X,,Replace',
+            'B,state,,is,on',
+            'C,state,sensor.x,equals,on',
+            'D,state,sensor.x,below,low',
+            'E,state,sensor.x,is,',
+        ].join('\n')));
+        expect(tasks).toEqual([expect.objectContaining({ state_entity_id: 'sensor.x', state_condition: 'is', state_value: 'Replace' })]);
+        expect(errors).toHaveLength(4);
+        expect(errors[0]).toContain('state_entity_id');
+        expect(errors[1]).toContain('"equals"');
+        expect(errors[2]).toContain('state_value');
+        expect(errors[3]).toContain('state_value');
+    });
+});

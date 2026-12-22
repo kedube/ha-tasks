@@ -1,5 +1,5 @@
 import { localize } from '../localize/localize';
-import { INTERVAL_TYPES, getIntervalTypeLabels, Task, TaskFormData, EntityRegistryEntry, Label } from './types';
+import { INTERVAL_TYPES, getIntervalTypeLabels, StateCondition, Task, TaskFormData, EntityRegistryEntry, Label } from './types';
 
 export const emptyTaskFormData = (): TaskFormData => ({
     title: "",
@@ -16,6 +16,9 @@ export const emptyTaskFormData = (): TaskFormData => ({
     count_threshold: "",
     runtime_entity_id: "",
     runtime_threshold: "",
+    state_entity_id: "",
+    state_condition: "is",
+    state_value: "",
     area: "",
     description: "",
     group_id: "",
@@ -46,6 +49,9 @@ export const taskToFormData = (
     count_threshold: task.count_threshold ?? "",
     runtime_entity_id: task.runtime_entity_id ?? "",
     runtime_threshold: task.runtime_threshold ?? "",
+    state_entity_id: task.state_entity_id ?? "",
+    state_condition: task.state_condition ?? "is",
+    state_value: task.state_value ?? "",
     area: entity?.area_id ?? "",
     description: task.description ?? "",
     group_id: task.group_id ?? "",
@@ -67,6 +73,7 @@ const triggerTypeSelector = (lang: string) => ({
                 { value: "date", label: localize("trigger_types.date", lang) },
                 { value: "count", label: localize("trigger_types.count", lang) },
                 { value: "runtime", label: localize("trigger_types.runtime", lang) },
+                { value: "state", label: localize("trigger_types.state", lang) },
             ],
             mode: "dropdown",
         },
@@ -131,6 +138,66 @@ export const COUNT_ENTITY_DOMAINS = [
     "switch",
 ];
 
+export const STATE_CONDITIONS: StateCondition[] = ["is", "above", "below"];
+
+/** Whether a state condition compares numbers rather than state names. */
+const isNumericCondition = (condition: StateCondition): boolean => condition !== "is";
+
+/** States that mean "no information"; the backend never matches them. */
+const UNAVAILABLE_STATES = ["unavailable", "unknown"];
+
+/** The trimmed state value when it fits the condition, else null. */
+export const computeStateValue = (
+    condition: StateCondition, value: string | number | null | undefined,
+): string | null => {
+    const text = String(value ?? "").trim();
+    if (!text) return null;
+    if (isNumericCondition(condition)) return Number.isFinite(Number(text)) ? text : null;
+    return UNAVAILABLE_STATES.includes(text.toLowerCase()) ? null : text;
+};
+
+/**
+ * The form data after one field changed. Switching a state task between a
+ * state name and a number clears the value: "on" is no number, and the
+ * number box would show it as blank.
+ */
+export const withFieldChange = (data: TaskFormData, name: string, value: any): TaskFormData => {
+    const next = { ...data, [name]: value };
+    if (
+        name === "state_condition"
+        && isNumericCondition(next.state_condition) !== isNumericCondition(data.state_condition)
+    ) {
+        next.state_value = "";
+    }
+    return next;
+};
+
+const stateFields = (formData: TaskFormData, lang: string): any[] => [
+    { name: "state_entity_id", required: true, selector: { entity: {} }, },
+    {
+        name: "state_condition",
+        required: true,
+        selector: {
+            select: {
+                options: STATE_CONDITIONS.map((condition) => ({
+                    value: condition,
+                    label: localize(`state_conditions.${condition}`, lang),
+                })),
+                mode: "dropdown",
+            },
+        },
+    },
+    {
+        name: "state_value",
+        required: true,
+        selector: isNumericCondition(formData.state_condition)
+            ? { number: { mode: "box", step: "any" } }
+            // Offers the entity's own states under their display names
+            // ("Problem" for on), and accepts a typed-in one.
+            : { state: { entity_id: formData.state_entity_id || undefined, hide_states: UNAVAILABLE_STATES } },
+    },
+];
+
 const triggerFields = (formData: TaskFormData, lang: string): any[] => {
     if (formData.trigger_type === "date") {
         return [
@@ -151,6 +218,7 @@ const triggerFields = (formData: TaskFormData, lang: string): any[] => {
             { name: "runtime_threshold", required: true, selector: { number: { min: 0.1, step: 0.1, mode: "box" } }, },
         ];
     }
+    if (formData.trigger_type === "state") return stateFields(formData, lang);
     return [
         { name: "interval_value", required: true, selector: { number: { min: 1, mode: "box" } }, },
         intervalTypeField(lang),
@@ -175,7 +243,7 @@ export const groupSelector = (groups: string[], lang: string) => ({
 
 /**
  * Main task fields, rendered on one line in the add form (wraps on narrow
- * screens): title | trigger type | the trigger's two fields.
+ * screens): title | trigger type | the trigger's own fields.
  */
 export const basicFields = (formData: TaskFormData, lang: string): any[] => [
     { name: "title", required: true, selector: { text: {} }, },
@@ -207,7 +275,7 @@ export const descriptionField = (multiline: boolean) => (
 /**
  * Notification settings fields. Collapsed to just the enable toggle until
  * notifications are turned on; the due-soon offset only applies to
- * time-based tasks (count/runtime tasks have no due date to count down to).
+ * time-based tasks (count/runtime/state tasks have no due date to count down to).
  */
 export const notificationFieldList = (
     formData: TaskFormData,
@@ -291,6 +359,10 @@ export const validateTaskForm = (data: TaskFormData): boolean => {
     if (data.trigger_type === "runtime") {
         return Boolean(data.runtime_entity_id?.trim() && data.runtime_threshold);
     }
+    if (data.trigger_type === "state") {
+        return Boolean(data.state_entity_id?.trim())
+            && computeStateValue(data.state_condition, data.state_value) !== null;
+    }
     if (data.trigger_type === "date") {
         return Boolean(computeISODate(data.anchor_date) && data.interval_value && data.interval_type);
     }
@@ -313,11 +385,13 @@ const triggerPayloadFields = (data: TaskFormData): Record<string, any> => {
     const isCount = data.trigger_type === "count";
     const isRuntime = data.trigger_type === "runtime";
     const isDate = data.trigger_type === "date";
-    const isTime = !isCount && !isRuntime && !isDate;
+    const isState = data.trigger_type === "state";
+    const isTime = !isCount && !isRuntime && !isState && !isDate;
+    const isDated = isTime || isDate;
     return {
         trigger_type: data.trigger_type || "time",
-        interval_value: (isCount || isRuntime) ? 1 : Number(data.interval_value),
-        interval_type: (isCount || isRuntime) ? "days" : data.interval_type,
+        interval_value: isDated ? Number(data.interval_value) : 1,
+        interval_type: isDated ? data.interval_type : "days",
         // The selector emits YYYY-MM-DD; keep just the date part defensively.
         anchor_date: isDate ? computeISODate(data.anchor_date) : null,
         // Seasonal months only apply to time-based schedules.
@@ -326,6 +400,9 @@ const triggerPayloadFields = (data: TaskFormData): Record<string, any> => {
         count_threshold: isCount ? Number(data.count_threshold) : 0,
         runtime_entity_id: isRuntime ? (data.runtime_entity_id?.trim() || null) : null,
         runtime_threshold: isRuntime ? Number(data.runtime_threshold) : 0,
+        state_entity_id: isState ? (data.state_entity_id?.trim() || null) : null,
+        state_condition: isState ? data.state_condition : "is",
+        state_value: isState ? computeStateValue(data.state_condition, data.state_value) : null,
     };
 };
 
@@ -355,6 +432,11 @@ export const taskFormToAddPayload = (data: TaskFormData): Record<string, any> =>
         ...(trigger.active_months.length ? { active_months: trigger.active_months } : {}),
         ...(trigger.count_entity_id ? { count_entity_id: trigger.count_entity_id, count_threshold: trigger.count_threshold } : {}),
         ...(trigger.runtime_entity_id ? { runtime_entity_id: trigger.runtime_entity_id, runtime_threshold: trigger.runtime_threshold } : {}),
+        ...(trigger.state_entity_id ? {
+            state_entity_id: trigger.state_entity_id,
+            state_condition: trigger.state_condition,
+            state_value: trigger.state_value,
+        } : {}),
         ...notificationPayloadFields(data),
     };
 };
@@ -393,6 +475,9 @@ export const TRIGGER_UPDATE_FIELDS = [
     "count_threshold",
     "runtime_entity_id",
     "runtime_threshold",
+    "state_entity_id",
+    "state_condition",
+    "state_value",
 ] as const;
 
 // Order-insensitive list fields: a picker may reorder without a change.

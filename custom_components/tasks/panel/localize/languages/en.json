@@ -16,13 +16,22 @@
         "year": "Year",
         "years": "Years",
         "every_uses": "Every {value} uses",
-        "every_runtime": "Every {value} runtime"
+        "every_runtime": "Every {value} runtime",
+        "when_is": "When {value}",
+        "when_above": "When above {value}",
+        "when_below": "When below {value}"
     },
     "trigger_types": {
         "time": "Time-based",
         "date": "Fixed date",
         "count": "Count-based",
-        "runtime": "Runtime-based"
+        "runtime": "Runtime-based",
+        "state": "Entity state"
+    },
+    "state_conditions": {
+        "is": "Is",
+        "above": "Is above",
+        "below": "Is below"
     },
     "notifications": {
         "when": {
@@ -92,6 +101,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Runtime threshold"
+                    },
+                    "state_entity_id": {
+                        "heading": "Watched entity"
+                    },
+                    "state_condition": {
+                        "heading": "Condition"
+                    },
+                    "state_value": {
+                        "heading": "State or number"
                     },
                     "group_id": {
                         "heading": "Group",
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Runtime threshold"
                     },
+                    "state_entity_id": {
+                        "heading": "Watched entity"
+                    },
+                    "state_condition": {
+                        "heading": "Condition"
+                    },
+                    "state_value": {
+                        "heading": "State or number"
+                    },
                     "title": {
                         "heading": "Title"
                     },
@@ -293,6 +320,7 @@
                 "title": "Mark Task Complete",
                 "message": "Mark \"{title}\" as complete? Last performed will be reset to today and the next due date will be recalculated based on the {interval} interval.",
                 "message_progress": "Mark \"{title}\" as complete? Progress ({interval}) will start over.",
+                "message_state": "Mark \"{title}\" as complete? It comes due again the next time its entity reaches the set state.",
                 "note_label": "Note (optional)",
                 "actions": {
                     "confirm": "Mark Complete"
@@ -310,7 +338,7 @@
                 "search": "Search templates...",
                 "import_csv": "Import from CSV",
                 "choose_csv": "Choose CSV file",
-                "csv_hint": "Columns: title (required), description, interval_value, interval_type, last_performed (YYYY-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Columns: title (required), description, interval_value, interval_type, last_performed (YYYY-MM-DD), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "No importable rows found in the file.",
                 "no_matches": "No templates match your search.",
                 "import_count": "{count, plural, one {Import 1 task} other {Import # tasks}}",
@@ -326,7 +354,7 @@
                     "empty_file": "The file is empty.",
                     "no_title_header": "The header row must include a \"title\" column.",
                     "missing_title": "Line {line}: missing title.",
-                    "invalid_trigger_type": "Line {line}: invalid trigger_type \"{value}\" (use time, date, count, or runtime).",
+                    "invalid_trigger_type": "Line {line}: invalid trigger_type \"{value}\" (use time, date, count, runtime, or state).",
                     "invalid_interval_value": "Line {line}: invalid interval_value \"{value}\".",
                     "invalid_interval_type": "Line {line}: invalid interval_type \"{value}\".",
                     "invalid_last_performed": "Line {line}: last_performed must be a real date in YYYY-MM-DD format.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Line {line}: a count-based task needs count_entity_id, an on/off entity such as switch.dishwasher.",
                     "invalid_count_threshold": "Line {line}: count_threshold must be a whole number of at least 1.",
                     "invalid_runtime_entity": "Line {line}: a runtime-based task needs runtime_entity_id, a sensor such as sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Line {line}: runtime_threshold must be a number greater than 0."
+                    "invalid_runtime_threshold": "Line {line}: runtime_threshold must be a number greater than 0.",
+                    "invalid_state_entity": "Line {line}: a state-based task needs state_entity_id, an entity such as binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Line {line}: invalid state_condition \"{value}\" (use is, above, or below).",
+                    "invalid_state_value": "Line {line}: state_value must be a state such as on, or a number for above and below."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Due today",
+            "due_now": "Due now",
+            "not_due": "Not due",
             "days_overdue": "{count, plural, one {1 day overdue} other {# days overdue}}",
             "days_left": "{count, plural, one {Due in 1 day} other {# days left}}",
             "search": "Search tasks...",

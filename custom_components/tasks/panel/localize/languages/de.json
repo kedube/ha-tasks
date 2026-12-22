@@ -16,13 +16,22 @@
         "year": "Jahr",
         "years": "Jahre",
         "every_uses": "Alle {value} Nutzungen",
-        "every_runtime": "Alle {value} Laufzeit"
+        "every_runtime": "Alle {value} Laufzeit",
+        "when_is": "Wenn {value}",
+        "when_above": "Wenn über {value}",
+        "when_below": "Wenn unter {value}"
     },
     "trigger_types": {
         "time": "Zeitbasiert",
         "date": "Festes Datum",
         "count": "Zählerbasiert",
-        "runtime": "Laufzeitbasiert"
+        "runtime": "Laufzeitbasiert",
+        "state": "Entitätszustand"
+    },
+    "state_conditions": {
+        "is": "Ist",
+        "above": "Ist über",
+        "below": "Ist unter"
     },
     "notifications": {
         "when": {
@@ -89,6 +98,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Laufzeit-Schwellwert"
+                    },
+                    "state_entity_id": {
+                        "heading": "Überwachte Entität"
+                    },
+                    "state_condition": {
+                        "heading": "Bedingung"
+                    },
+                    "state_value": {
+                        "heading": "Zustand oder Zahl"
                     },
                     "description": {
                         "heading": "Beschreibung"
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Laufzeit-Schwellwert"
                     },
+                    "state_entity_id": {
+                        "heading": "Überwachte Entität"
+                    },
+                    "state_condition": {
+                        "heading": "Bedingung"
+                    },
+                    "state_value": {
+                        "heading": "Zustand oder Zahl"
+                    },
                     "title": {
                         "heading": "Titel"
                     },
@@ -293,6 +320,7 @@
                 "title": "Aufgabe als erledigt markieren",
                 "message": "\"{title}\" als erledigt markieren? Zuletzt durchgeführt wird auf heute zurückgesetzt und das nächste Fälligkeitsdatum wird basierend auf dem Intervall von {interval} neu berechnet.",
                 "message_progress": "\"{title}\" als erledigt markieren? Der Fortschritt ({interval}) beginnt von vorn.",
+                "message_state": "\"{title}\" als erledigt markieren? Die Aufgabe wird wieder fällig, sobald ihre Entität den festgelegten Zustand erneut erreicht.",
                 "note_label": "Notiz (optional)",
                 "actions": {
                     "confirm": "Als erledigt markieren"
@@ -310,7 +338,7 @@
                 "search": "Vorlagen durchsuchen...",
                 "import_csv": "Aus CSV importieren",
                 "choose_csv": "CSV-Datei auswählen",
-                "csv_hint": "Spalten: title (erforderlich), description, interval_value, interval_type, last_performed (JJJJ-MM-TT), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Spalten: title (erforderlich), description, interval_value, interval_type, last_performed (JJJJ-MM-TT), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "Keine importierbaren Zeilen in der Datei gefunden.",
                 "no_matches": "Keine Vorlagen entsprechen deiner Suche.",
                 "import_count": "{count, plural, one {1 Aufgabe importieren} other {# Aufgaben importieren}}",
@@ -326,7 +354,7 @@
                     "empty_file": "Die Datei ist leer.",
                     "no_title_header": "Die Kopfzeile muss eine Spalte \"title\" enthalten.",
                     "missing_title": "Zeile {line}: Titel fehlt.",
-                    "invalid_trigger_type": "Zeile {line}: ungültiger trigger_type \"{value}\" (erlaubt: time, date, count, runtime).",
+                    "invalid_trigger_type": "Zeile {line}: ungültiger trigger_type \"{value}\" (erlaubt: time, date, count, runtime, state).",
                     "invalid_interval_value": "Zeile {line}: ungültiger interval_value \"{value}\".",
                     "invalid_interval_type": "Zeile {line}: ungültiger interval_type \"{value}\".",
                     "invalid_last_performed": "Zeile {line}: last_performed muss ein gültiges Datum im Format JJJJ-MM-TT sein.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Zeile {line}: Eine zählerbasierte Aufgabe braucht count_entity_id, eine Ein/Aus-Entität wie switch.dishwasher.",
                     "invalid_count_threshold": "Zeile {line}: count_threshold muss eine ganze Zahl von mindestens 1 sein.",
                     "invalid_runtime_entity": "Zeile {line}: Eine laufzeitbasierte Aufgabe braucht runtime_entity_id, einen Sensor wie sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Zeile {line}: runtime_threshold muss eine Zahl größer als 0 sein."
+                    "invalid_runtime_threshold": "Zeile {line}: runtime_threshold muss eine Zahl größer als 0 sein.",
+                    "invalid_state_entity": "Zeile {line}: Eine zustandsbasierte Aufgabe braucht state_entity_id, eine Entität wie binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Zeile {line}: ungültige state_condition \"{value}\" (erlaubt: is, above, below).",
+                    "invalid_state_value": "Zeile {line}: state_value muss ein Zustand wie on sein, bei above und below eine Zahl."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Heute fällig",
+            "due_now": "Jetzt fällig",
+            "not_due": "Nicht fällig",
             "days_overdue": "{count, plural, one {1 Tag überfällig} other {# Tage überfällig}}",
             "days_left": "{count, plural, one {Fällig in 1 Tag} other {Noch # Tage}}",
             "search": "Aufgaben suchen...",

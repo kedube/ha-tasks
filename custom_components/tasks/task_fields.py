@@ -21,9 +21,9 @@ from .const import (
     NOTIFICATION_URL_SCHEMES,
     NOTIFY_WHEN_OPTIONS,
 )
-from .triggers import MAX_INTERVAL_VALUES
+from .triggers import MAX_INTERVAL_VALUES, STATE_CONDITIONS
 
-TRIGGER_TYPES = ["time", "date", "count", "runtime"]
+TRIGGER_TYPES = ["time", "date", "count", "runtime", "state"]
 INTERVAL_TYPES = ["days", "weeks", "months", "years"]
 
 
@@ -121,6 +121,19 @@ def _finite_float(value: object) -> float:
     return number
 
 
+def _state_value(value: object) -> str | None:
+    """
+    Validate the state (or number) a state task compares its entity to.
+
+    An unquoted on/off in YAML arrives as a boolean; it means the state.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return bounded_str(value).strip()
+
+
 # Each entry maps a task field to its voluptuous validator. This drives the
 # add_task schema, UPDATES_SCHEMA, and ALLOWED_UPDATE_FIELDS. "labels" is
 # handled separately (it lives on the entity registry, not the task).
@@ -147,6 +160,9 @@ TASK_FIELD_VALIDATORS: dict[str, object] = {
     "count_threshold": vol.All(vol.Coerce(int), vol.Range(min=0)),
     "runtime_entity_id": entity_id_or_none,
     "runtime_threshold": vol.All(_finite_float, vol.Range(min=0)),
+    "state_entity_id": entity_id_or_none,
+    "state_condition": vol.In(STATE_CONDITIONS),
+    "state_value": _state_value,
     "group_id": bounded_str_or_none,
     "notifications_enabled": bool,
     "notification_target": bounded_str_or_none,
@@ -157,7 +173,8 @@ TASK_FIELD_VALIDATORS: dict[str, object] = {
 }
 
 # Fields the store's update_task may write. Everything else (id, current_count,
-# runtime_baseline, notification bookkeeping) is integration-managed.
+# runtime_baseline, state_met/state_due, notification bookkeeping) is
+# integration-managed.
 ALLOWED_UPDATE_FIELDS = frozenset(TASK_FIELD_VALIDATORS)
 
 # The subset a client provides when constructing a new task (last_performed

@@ -16,13 +16,22 @@
         "year": "Jaar",
         "years": "Jaren",
         "every_uses": "Om de {value} gebruiksbeurten",
-        "every_runtime": "Om de {value} draaitijd"
+        "every_runtime": "Om de {value} draaitijd",
+        "when_is": "Wanneer {value}",
+        "when_above": "Wanneer boven {value}",
+        "when_below": "Wanneer onder {value}"
     },
     "trigger_types": {
         "time": "Op basis van tijd",
         "date": "Vaste datum",
         "count": "Op basis van aantal",
-        "runtime": "Op basis van draaitijd"
+        "runtime": "Op basis van draaitijd",
+        "state": "Status van entiteit"
+    },
+    "state_conditions": {
+        "is": "Is",
+        "above": "Is hoger dan",
+        "below": "Is lager dan"
     },
     "notifications": {
         "when": {
@@ -92,6 +101,15 @@
                     },
                     "runtime_threshold": {
                         "heading": "Draaitijddrempel"
+                    },
+                    "state_entity_id": {
+                        "heading": "Bewaakte entiteit"
+                    },
+                    "state_condition": {
+                        "heading": "Voorwaarde"
+                    },
+                    "state_value": {
+                        "heading": "Status of getal"
                     },
                     "group_id": {
                         "heading": "Groep",
@@ -222,6 +240,15 @@
                     "runtime_threshold": {
                         "heading": "Draaitijddrempel"
                     },
+                    "state_entity_id": {
+                        "heading": "Bewaakte entiteit"
+                    },
+                    "state_condition": {
+                        "heading": "Voorwaarde"
+                    },
+                    "state_value": {
+                        "heading": "Status of getal"
+                    },
                     "title": {
                         "heading": "Titel"
                     },
@@ -293,6 +320,7 @@
                 "title": "Taak als voltooid markeren",
                 "message": "\"{title}\" als voltooid markeren? Laatst uitgevoerd wordt teruggezet naar vandaag en de volgende vervaldatum wordt opnieuw berekend op basis van het interval {interval}.",
                 "message_progress": "\"{title}\" als voltooid markeren? De voortgang ({interval}) begint opnieuw.",
+                "message_state": "\"{title}\" als voltooid markeren? De taak vervalt opnieuw zodra de entiteit de ingestelde status weer bereikt.",
                 "note_label": "Notitie (optioneel)",
                 "actions": {
                     "confirm": "Als voltooid markeren"
@@ -310,7 +338,7 @@
                 "search": "Sjablonen zoeken...",
                 "import_csv": "Importeren uit CSV",
                 "choose_csv": "CSV-bestand kiezen",
-                "csv_hint": "Kolommen: title (verplicht), description, interval_value, interval_type, last_performed (JJJJ-MM-DD), icon, group_id, trigger_type (time, date, count, runtime), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold",
+                "csv_hint": "Kolommen: title (verplicht), description, interval_value, interval_type, last_performed (JJJJ-MM-DD), icon, group_id, trigger_type (time, date, count, runtime, state), anchor_date, active_months, count_entity_id, count_threshold, runtime_entity_id, runtime_threshold, state_entity_id, state_condition, state_value",
                 "csv_empty": "Geen importeerbare rijen gevonden in het bestand.",
                 "no_matches": "Geen sjablonen gevonden voor je zoekopdracht.",
                 "import_count": "{count, plural, one {1 taak importeren} other {# taken importeren}}",
@@ -326,7 +354,7 @@
                     "empty_file": "Het bestand is leeg.",
                     "no_title_header": "De kopregel moet een kolom \"title\" bevatten.",
                     "missing_title": "Regel {line}: titel ontbreekt.",
-                    "invalid_trigger_type": "Regel {line}: ongeldige trigger_type \"{value}\" (gebruik time, date, count of runtime).",
+                    "invalid_trigger_type": "Regel {line}: ongeldige trigger_type \"{value}\" (gebruik time, date, count, runtime of state).",
                     "invalid_interval_value": "Regel {line}: ongeldige interval_value \"{value}\".",
                     "invalid_interval_type": "Regel {line}: ongeldige interval_type \"{value}\".",
                     "invalid_last_performed": "Regel {line}: last_performed moet een bestaande datum zijn in de notatie JJJJ-MM-DD.",
@@ -335,7 +363,10 @@
                     "invalid_count_entity": "Regel {line}: een taak op basis van aantal heeft count_entity_id nodig, een aan/uit-entiteit zoals switch.dishwasher.",
                     "invalid_count_threshold": "Regel {line}: count_threshold moet een geheel getal van minstens 1 zijn.",
                     "invalid_runtime_entity": "Regel {line}: een taak op basis van draaitijd heeft runtime_entity_id nodig, een sensor zoals sensor.furnace_runtime.",
-                    "invalid_runtime_threshold": "Regel {line}: runtime_threshold moet een getal groter dan 0 zijn."
+                    "invalid_runtime_threshold": "Regel {line}: runtime_threshold moet een getal groter dan 0 zijn.",
+                    "invalid_state_entity": "Regel {line}: een taak op basis van status heeft state_entity_id nodig, een entiteit zoals binary_sensor.fridge_filter.",
+                    "invalid_state_condition": "Regel {line}: ongeldige state_condition \"{value}\" (gebruik is, above of below).",
+                    "invalid_state_value": "Regel {line}: state_value moet een status zoals on zijn, of een getal bij above en below."
                 }
             }
         },
@@ -349,6 +380,8 @@
         },
         "list": {
             "due_today": "Vervalt vandaag",
+            "due_now": "Nu te doen",
+            "not_due": "Niet vervallen",
             "days_overdue": "{count, plural, one {1 dag achterstallig} other {# dagen achterstallig}}",
             "days_left": "{count, plural, one {Vervalt over 1 dag} other {Nog # dagen}}",
             "search": "Taken zoeken...",

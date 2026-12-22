@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "“{title}”监视的实体不存在",
-      "description": "任务“{title}”监视 `{entity_id}`，但该实体已不存在。在该实体恢复或任务改为监视其他实体之前，此任务的计数或运行时长进度不会增加。"
+      "description": "任务“{title}”监视 `{entity_id}`，但该实体已不存在。在该实体恢复或任务改为监视其他实体之前，此任务不会到期。"
     },
     "missing_notify_service": {
       "title": "“{title}”的通知服务不存在",

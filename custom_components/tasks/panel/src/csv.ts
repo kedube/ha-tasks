@@ -1,7 +1,7 @@
 import { localize } from '../localize/localize';
 import { datePart } from './compute';
-import { COUNT_ENTITY_DOMAINS, computeISODate, emptyTaskFormData } from './schema';
-import { INTERVAL_TYPES, IntervalType, Task, TaskFormData, TriggerType } from './types';
+import { COUNT_ENTITY_DOMAINS, STATE_CONDITIONS, computeISODate, computeStateValue, emptyTaskFormData } from './schema';
+import { INTERVAL_TYPES, IntervalType, StateCondition, Task, TaskFormData, TriggerType } from './types';
 
 /**
  * Minimal CSV support for task import/export. Pure and DOM-free so the
@@ -30,9 +30,12 @@ const CSV_COLUMNS = [
     'count_threshold',
     'runtime_entity_id',
     'runtime_threshold',
+    'state_entity_id',
+    'state_condition',
+    'state_value',
 ] as const;
 
-const TRIGGER_TYPES: TriggerType[] = ['time', 'date', 'count', 'runtime'];
+const TRIGGER_TYPES: TriggerType[] = ['time', 'date', 'count', 'runtime', 'state'];
 
 export interface CsvTaskRow {
     title: string;
@@ -51,6 +54,9 @@ export interface CsvTaskRow {
     count_threshold?: number;
     runtime_entity_id?: string;
     runtime_threshold?: number;
+    state_entity_id?: string;
+    state_condition?: StateCondition;
+    state_value?: string;
 }
 
 export interface CsvImportResult {
@@ -148,7 +154,8 @@ const csvDate = (value: string): string | null =>
  * skipped, so one bad line never blocks the rest of the file. The checks
  * mirror the add-task form's: a fixed-date task needs an anchor date, a
  * count task an on/off entity and a threshold of at least 1, a runtime task
- * a sensor and a positive threshold.
+ * a sensor and a positive threshold, a state task an entity and a state (or a
+ * number, for above/below).
  */
 export const csvToTasks = (rows: string[][], lang = 'en'): CsvImportResult => {
     const error = (key: string, ...args: any[]) =>
@@ -181,7 +188,7 @@ export const csvToTasks = (rows: string[][], lang = 'en'): CsvImportResult => {
         if (!TRIGGER_TYPES.includes(triggerType)) return fail('invalid_trigger_type', rawTrigger);
         const dated = triggerType === 'time' || triggerType === 'date';
 
-        // Count/runtime tasks have no interval (the backend stores 1 day).
+        // Count/runtime/state tasks have no interval (the backend stores 1 day).
         let intervalValue = 1;
         let intervalType: IntervalType = 'days';
         if (dated) {
@@ -232,6 +239,17 @@ export const csvToTasks = (rows: string[][], lang = 'en'): CsvImportResult => {
             if (!Number.isInteger(threshold) || threshold < 1) return fail('invalid_count_threshold');
             task.count_entity_id = entityId;
             task.count_threshold = threshold;
+        } else if (triggerType === 'state') {
+            const entityId = get('state_entity_id').toLowerCase();
+            if (!ENTITY_ID_RE.test(entityId)) return fail('invalid_state_entity');
+            const rawCondition = get('state_condition').toLowerCase();
+            const condition = (rawCondition === '' ? 'is' : rawCondition) as StateCondition;
+            if (!STATE_CONDITIONS.includes(condition)) return fail('invalid_state_condition', rawCondition);
+            const value = computeStateValue(condition, get('state_value'));
+            if (value === null) return fail('invalid_state_value');
+            task.state_entity_id = entityId;
+            task.state_condition = condition;
+            task.state_value = value;
         } else {
             const entityId = get('runtime_entity_id').toLowerCase();
             if (!ENTITY_ID_RE.test(entityId) || entityId.split('.')[0] !== 'sensor') {
@@ -269,6 +287,9 @@ export const csvRowToFormData = (row: CsvTaskRow): TaskFormData => ({
     count_threshold: row.count_threshold ?? '',
     runtime_entity_id: row.runtime_entity_id ?? '',
     runtime_threshold: row.runtime_threshold ?? '',
+    state_entity_id: row.state_entity_id ?? '',
+    state_condition: row.state_condition ?? 'is',
+    state_value: row.state_value ?? '',
 });
 
 const escapeField = (value: string): string => {
@@ -304,6 +325,9 @@ const taskCells = (task: Task): string[] => {
         count_threshold: trigger === 'count' && task.count_threshold != null ? String(task.count_threshold) : '',
         runtime_entity_id: trigger === 'runtime' ? task.runtime_entity_id ?? '' : '',
         runtime_threshold: trigger === 'runtime' && task.runtime_threshold != null ? String(task.runtime_threshold) : '',
+        state_entity_id: trigger === 'state' ? task.state_entity_id ?? '' : '',
+        state_condition: trigger === 'state' ? task.state_condition ?? 'is' : '',
+        state_value: trigger === 'state' ? task.state_value ?? '' : '',
     };
     return CSV_COLUMNS.map((column) => cells[column]);
 };

@@ -1,7 +1,7 @@
 """
 Trigger-type strategies for tasks.
 
-Each task has a trigger type (time, date, count, or runtime) that controls
+Each task has a trigger type (time, date, count, runtime, or state) that controls
 when the task becomes due, what progress it reports, and what completing it
 means. All of that per-type logic lives here so the store, the entities, and
 the websocket API share a single implementation.
@@ -27,6 +27,10 @@ if TYPE_CHECKING:
     from .store import Task
 
 UNAVAILABLE_STATES = ("unknown", "unavailable")
+
+# How a state task compares its entity to state_value: equal to it, or
+# numerically above / below it.
+STATE_CONDITIONS = ("is", "above", "below")
 
 # Hard cap on projection loop steps. It bounds the fast-forward over the
 # skipped past repetitions of a badly overdue task (~13 years of a daily
@@ -201,6 +205,16 @@ class TimeTrigger:
     def watched_entity(self, task: Task) -> str | None:
         """Return the entity this trigger monitors, if any."""
         return None
+
+    def tracked_settings(self, task: Task) -> tuple[Any, ...]:
+        """
+        Return the settings the trigger-managed state was derived from.
+
+        When an edit changes any of them, the store re-initializes that state
+        (counter, baseline, last known condition) instead of carrying over
+        what was measured under the old settings.
+        """
+        return (self.watched_entity(task),)
 
     def validate(self, fields: Mapping[str, Any]) -> str | None:
         """Return an error message when trigger fields are missing or invalid."""
@@ -637,9 +651,117 @@ class RuntimeTrigger(TimeTrigger):
         }
 
 
+class StateTrigger(TimeTrigger):
+    """
+    Due when another entity enters a state, or crosses a number.
+
+    Edge-driven: the task turns due when the condition starts being met and
+    clears by itself when it stops (the filter was reset on the appliance).
+    Completing the task while the condition is still met acknowledges it — it
+    stays not-due until the condition clears and is met again.
+
+    Both the last known condition (state_met) and the due flag (state_due) are
+    stored, so an entity that is unavailable for a while, including every
+    entity that is still loading after a restart, changes nothing.
+    """
+
+    type = "state"
+
+    def watched_entity(self, task: Task) -> str | None:
+        """Return the entity this trigger monitors, if any."""
+        return task.state_entity_id
+
+    def tracked_settings(self, task: Task) -> tuple[Any, ...]:
+        """Return the settings the last known condition was derived from."""
+        return (task.state_entity_id, task.state_condition, task.state_value)
+
+    def validate(self, fields: Mapping[str, Any]) -> str | None:
+        """Return an error message when required trigger fields are missing."""
+        value = (fields.get("state_value") or "").strip()
+        if not fields.get("state_entity_id") or not value:
+            return "state tasks require state_entity_id and state_value"
+        if fields.get("state_condition") in ("above", "below"):
+            if parse_numeric_state(value) is None:
+                return "state_value must be a number for above/below conditions"
+        elif value.casefold() in UNAVAILABLE_STATES:
+            # These read as "no information", so the task would never be due.
+            return "state_value cannot be unknown or unavailable"
+        return None
+
+    def _condition_met(self, task: Task, state: str | None) -> bool | None:
+        """Return whether a state meets the condition; None if it can't tell."""
+        if state is None or state in UNAVAILABLE_STATES or not task.state_value:
+            return None
+        if task.state_condition == "is":
+            return state.strip().casefold() == task.state_value.strip().casefold()
+        value = parse_numeric_state(state)
+        limit = parse_numeric_state(task.state_value)
+        if value is None or limit is None:
+            return None
+        return value > limit if task.state_condition == "above" else value < limit
+
+    def observe(self, task: Task, state: str | None) -> bool:
+        """
+        Fold the watched entity's state into the task.
+
+        Returns whether the condition started or stopped being met, which is
+        the only thing that changes the task.
+        """
+        met = self._condition_met(task, state)
+        if met is None or met == task.state_met:
+            return False
+        task.state_met = met
+        task.state_due = met
+        return True
+
+    def initialize(self, hass: HomeAssistant, task: Task) -> None:
+        """Start from the entity's current state: already met means due now."""
+        task.state_met = False
+        task.state_due = False
+        state = hass.states.get(task.state_entity_id) if task.state_entity_id else None
+        self.observe(task, state.state if state is not None else None)
+
+    def on_complete(self, hass: HomeAssistant, task: Task) -> None:
+        """Acknowledge the condition until it clears and is met again."""
+        task.state_due = False
+
+    def force_overdue(self, hass: HomeAssistant, task: Task) -> None:
+        """Flag the task due, whatever state the entity is in."""
+        task.state_due = True
+
+    def next_due(self, hass: HomeAssistant, task: Task) -> datetime | None:
+        """State-based tasks have no date-based due point."""
+        return None
+
+    def is_due(
+        self,
+        hass: HomeAssistant,
+        task: Task,
+        due: datetime | None | _Unset = UNSET,
+    ) -> bool:
+        """Return whether the task is currently due."""
+        return task.state_due
+
+    def extra_attributes(self, hass: HomeAssistant, task: Task) -> dict:
+        """Return trigger-specific entity attributes."""
+        return {
+            "state_entity_id": task.state_entity_id,
+            "state_condition": task.state_condition,
+            "state_value": task.state_value,
+        }
+
+
+STATE_TRIGGER = StateTrigger()
+
 TRIGGERS: dict[str, TimeTrigger] = {
     trigger.type: trigger
-    for trigger in (TimeTrigger(), DateTrigger(), CountTrigger(), RuntimeTrigger())
+    for trigger in (
+        TimeTrigger(),
+        DateTrigger(),
+        CountTrigger(),
+        RuntimeTrigger(),
+        STATE_TRIGGER,
+    )
 }
 
 

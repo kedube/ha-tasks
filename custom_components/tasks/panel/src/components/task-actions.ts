@@ -25,14 +25,17 @@ const completeMessage = (hass: HomeAssistant, task: Task): ConfirmOptions => {
     const lang = hass.language;
     const isDated = isDatedTrigger(task);
     // formatTriggerInterval renders the time span for dated tasks; for
-    // count/runtime tasks the progress-oriented message uses the target.
+    // count/runtime tasks the progress-oriented message uses the target, and
+    // the state-task message has no placeholder for it.
     const interval = isDated ? formatTriggerInterval(task, lang) : formatProgress(task);
     return {
         heading: localize('panel.dialog.confirm_complete.title', lang),
         message: localize(
             isDated
                 ? 'panel.dialog.confirm_complete.message'
-                : 'panel.dialog.confirm_complete.message_progress',
+                : task.trigger_type === "state"
+                    ? 'panel.dialog.confirm_complete.message_state'
+                    : 'panel.dialog.confirm_complete.message_progress',
             lang, '{title}', task.title, '{interval}', interval,
         ),
         confirmLabel: localize('panel.dialog.confirm_complete.actions.confirm', lang),

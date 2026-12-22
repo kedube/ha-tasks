@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "Bewaakte entiteit voor \"{title}\" ontbreekt",
-      "description": "De taak \"{title}\" bewaakt `{entity_id}`, maar die entiteit bestaat niet meer. De teller- of draaitijdvoortgang van de taak wordt niet bijgewerkt totdat de entiteit terugkeert of de taak wordt aangepast om een andere entiteit te bewaken."
+      "description": "De taak \"{title}\" bewaakt `{entity_id}`, maar die entiteit bestaat niet meer. De taak kan niet vervallen totdat de entiteit terugkeert of de taak wordt aangepast om een andere entiteit te bewaken."
     },
     "missing_notify_service": {
       "title": "Meldingsservice voor \"{title}\" ontbreekt",

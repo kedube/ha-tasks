@@ -36,7 +36,7 @@
   "issues": {
     "missing_watched_entity": {
       "title": "Entità monitorata per \"{title}\" mancante",
-      "description": "L'attività \"{title}\" monitora `{entity_id}`, ma quell'entità non esiste più. Il conteggio o l'avanzamento del tempo di funzionamento dell'attività non progredirà finché l'entità non tornerà disponibile o l'attività non verrà aggiornata per monitorare un'altra entità."
+      "description": "L'attività \"{title}\" monitora `{entity_id}`, ma quell'entità non esiste più. L'attività non potrà scadere finché l'entità non tornerà disponibile o l'attività non verrà aggiornata per monitorare un'altra entità."
     },
     "missing_notify_service": {
       "title": "Servizio di notifica per \"{title}\" mancante",

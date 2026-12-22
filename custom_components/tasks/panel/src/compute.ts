@@ -148,14 +148,24 @@ export const formatTimeInterval = (value: number, type: string, lang: string): s
     return `${value} ${localize(`intervals.${key}`, lang)}`;
 };
 
-/** Trigger-aware interval label: threshold for count/runtime, span for dated. */
-export const formatTriggerInterval = (task: Task, lang: string): string => {
+/**
+ * Trigger-aware interval label: threshold for count/runtime, condition for
+ * state, span for dated. `stateLabel` is the state value as Home Assistant
+ * displays it ("Problem", "10 %"); without it the raw value is shown.
+ */
+export const formatTriggerInterval = (task: Task, lang: string, stateLabel?: string): string => {
     const triggerType = task.trigger_type ?? "time";
     if (triggerType === "count") {
         return localize('intervals.every_uses', lang, '{value}', String(task.count_threshold ?? 0));
     }
     if (triggerType === "runtime") {
         return localize('intervals.every_runtime', lang, '{value}', String(task.runtime_threshold ?? 0));
+    }
+    if (triggerType === "state") {
+        return localize(
+            `intervals.when_${task.state_condition ?? "is"}`, lang,
+            '{value}', stateLabel ?? task.state_value ?? "",
+        );
     }
     return formatTimeInterval(task.interval_value, task.interval_type, lang);
 };
@@ -208,7 +218,8 @@ export const computeTaskSchedule = (
 /**
  * How far a task has moved toward its next due point, from 0 (just done) to
  * 1 (due): the elapsed share of the interval for dated tasks, the counter or
- * runtime share for count/runtime tasks. Drives the task list's progress
+ * runtime share for count/runtime tasks (a state task has nothing in
+ * between, so 0 until it is due). Drives the task list's progress
  * ring. `now` and `timeZone` work as in computeTaskSchedule.
  */
 export const computeDueProgress = (
@@ -232,6 +243,9 @@ export const computeDueProgress = (
 
 /** Localized "Due today" / "3 days overdue" / "5 days left" label. */
 export const formatDaysLabel = (schedule: TaskSchedule, task: Task, lang: string): string => {
+    if (task.trigger_type === "state") {
+        return localize(task.due ? 'panel.list.due_now' : 'panel.list.not_due', lang);
+    }
     if (!isDatedTrigger(task)) {
         return formatProgress(task);
     }

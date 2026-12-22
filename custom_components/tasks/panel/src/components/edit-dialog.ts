@@ -21,6 +21,7 @@ import {
     taskFormToUpdates,
     taskToFormData,
     validateTaskForm,
+    withFieldChange,
 } from '../schema';
 import { HistoryEntry, TaskFormData } from '../types';
 
@@ -128,7 +129,7 @@ class HMEditDialog extends LitElement {
 
     private _handleFieldChanged = (name: string, ev: CustomEvent) => {
         ev.stopPropagation();
-        this._formData = { ...this._formData, [name]: ev.detail.value };
+        this._formData = withFieldChange(this._formData, name, ev.detail.value);
     }
 
     private _renderField = (field: any) => renderTaskField({

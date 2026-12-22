@@ -19,7 +19,12 @@ from .datetime_utils import (
     normalize_last_performed,
 )
 from .task_fields import ADD_TASK_FIELDS, ALLOWED_UPDATE_FIELDS
-from .triggers import get_trigger, max_interval_value
+from .triggers import (
+    STATE_CONDITIONS,
+    STATE_TRIGGER,
+    get_trigger,
+    max_interval_value,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,6 +79,14 @@ class Task:
     # reading" — used when the sensor is unavailable at create/complete time
     # so a task never baselines at 0 and instantly reports due.
     runtime_baseline: float | None = attr.ib(default=0)
+    state_entity_id: str | None = attr.ib(default=None)
+    state_condition: str = attr.ib(default="is")
+    state_value: str | None = attr.ib(default=None)
+    # Integration-managed: whether the condition was met when the entity last
+    # reported a usable state, and whether that makes the task due (completing
+    # it clears state_due only, so the same occurrence isn't raised again).
+    state_met: bool = attr.ib(default=False)
+    state_due: bool = attr.ib(default=False)
     area_id: str | None = attr.ib(default=None)
     description: str | None = attr.ib(default=None)
     group_id: str | None = attr.ib(default=None)
@@ -206,6 +219,13 @@ def _repair_loaded_task(task: Task) -> None:
         ),
         "count_entity_id": _as_entity_id(task.count_entity_id),
         "runtime_entity_id": _as_entity_id(task.runtime_entity_id),
+        "state_entity_id": _as_entity_id(task.state_entity_id),
+        "state_condition": (
+            task.state_condition if task.state_condition in STATE_CONDITIONS else "is"
+        ),
+        "state_value": task.state_value if isinstance(task.state_value, str) else None,
+        "state_met": task.state_met is True,
+        "state_due": task.state_due is True,
         "tag_id": _as_entity_id(task.tag_id),
     }
     for name, value in repaired.items():
@@ -592,7 +612,7 @@ class TaskStore:
             raise RuntimeError(error)
 
         previous_trigger = task.trigger_type
-        previous_watched = get_trigger(previous_trigger).watched_entity(task)
+        previous_settings = get_trigger(previous_trigger).tracked_settings(task)
 
         for key, value in updated.items():
             if key not in ALLOWED_UPDATE_FIELDS:
@@ -605,13 +625,13 @@ class TaskStore:
         self._register_task_group(task)
 
         # Re-initialize trigger-managed state (counter reset, runtime baseline
-        # capture) when the trigger type OR the watched entity changes —
-        # otherwise a counter/baseline captured from the old entity carries
-        # over and the task reads as due immediately.
+        # capture, last known condition) when the trigger type OR what it
+        # tracks changes — otherwise a counter/baseline captured from the old
+        # entity carries over and the task reads as due immediately.
         new_trigger = get_trigger(task.trigger_type)
         if (
             task.trigger_type != previous_trigger
-            or new_trigger.watched_entity(task) != previous_watched
+            or new_trigger.tracked_settings(task) != previous_settings
         ):
             new_trigger.initialize(self.hass, task)
 
@@ -781,6 +801,17 @@ class TaskStore:
         task.runtime_baseline = new_baseline
         self._save()
         self._notify_updated(task_id)
+
+    def observe_state(self, task_id: str, state: str | None) -> None:
+        """Feed a state task its watched entity's state; announce a change."""
+        task = self._tasks.get(task_id)
+        if task is None or task.trigger_type != "state":
+            return
+
+        if STATE_TRIGGER.observe(task, state):
+            _LOGGER.debug("State condition for task %s: %s", task_id, task.state_met)
+            self._save()
+            self._notify_updated(task_id)
 
     def _notify_updated(self, task_id: str) -> None:
         async_dispatcher_send(self.hass, const.signal_task_updated(task_id))

@@ -198,6 +198,10 @@ describe('format helpers', () => {
         expect(formatTriggerInterval(baseTask({ trigger_type: 'date', interval_value: 1, interval_type: 'years' }), 'en')).toBe('1 Year');
         expect(formatTriggerInterval(baseTask({ trigger_type: 'count', count_threshold: 60 }), 'en')).toBe('Every 60 uses');
         expect(formatTriggerInterval(baseTask({ trigger_type: 'runtime', runtime_threshold: 50 }), 'en')).toBe('Every 50 runtime');
+        const state = baseTask({ trigger_type: 'state', state_condition: 'is', state_value: 'on' });
+        expect(formatTriggerInterval(state, 'en')).toBe('When on');
+        expect(formatTriggerInterval(state, 'en', 'Problem')).toBe('When Problem');
+        expect(formatTriggerInterval({ ...state, state_condition: 'below', state_value: '10' }, 'en')).toBe('When below 10');
     });
 
     it('formats the due-days label including plurals', () => {
@@ -217,6 +221,16 @@ describe('format helpers', () => {
     it('falls back to progress for undated tasks', () => {
         const task = baseTask({ trigger_type: 'count', next_due: null, progress_current: 2, progress_target: 5 });
         expect(formatDaysLabel(computeTaskSchedule(task, 14, TODAY), task, 'en')).toBe('2 / 5');
+    });
+
+    it('says whether a state task is due, having no date or progress', () => {
+        const label = (due: boolean) => {
+            const task = baseTask({ trigger_type: 'state', next_due: null, due });
+            const schedule = computeTaskSchedule(task, 14, TODAY);
+            return [schedule.status, computeDueProgress(task, schedule, TODAY), formatDaysLabel(schedule, task, 'en')];
+        };
+        expect(label(true)).toEqual(['overdue', 1, 'Due now']);
+        expect(label(false)).toEqual(['upcoming', 0, 'Not due']);
     });
 });
 

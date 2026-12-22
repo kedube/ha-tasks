@@ -364,15 +364,15 @@ class NotificationManager:
         Return (kind, days_until_due) for the notification a task warrants.
 
         Time-based tasks distinguish due_soon / due / overdue by calendar
-        date; count- and runtime-based tasks have no date, so being due maps
+        date; count-, runtime-, and state-based tasks have no date, so being due maps
         to "due" (repeated daily until completed, like an overdue reminder).
         """
         trigger = get_trigger(task.trigger_type)
         next_due = trigger.next_due(self.hass, task)
 
         if next_due is None:
-            # Dateless (count/runtime) tasks have no due-day vs overdue-day
-            # distinction: being over threshold satisfies any notify_when,
+            # Dateless (count/runtime/state) tasks have no due-day vs overdue-day
+            # distinction: being due satisfies any notify_when,
             # including "overdue" (otherwise that option would never fire).
             if trigger.is_due(self.hass, task):
                 return ("due", None)

@@ -11,6 +11,7 @@ import {
     taskFormToUpdates,
     taskToFormData,
     validateTaskForm,
+    withFieldChange,
 } from '../src/schema';
 import type { Task, TaskFormData } from '../src/types';
 
@@ -51,6 +52,60 @@ describe('validateTaskForm', () => {
         const valid = formData({ trigger_type: 'runtime', runtime_entity_id: 'sensor.x', runtime_threshold: 50 });
         expect(validateTaskForm(valid)).toBe(true);
         expect(validateTaskForm({ ...valid, runtime_entity_id: '' })).toBe(false);
+    });
+
+    it('validates state tasks on entity and a value that fits the condition', () => {
+        const valid = formData({ trigger_type: 'state', state_entity_id: 'sensor.x', state_value: 'on', interval_value: '' });
+        expect(validateTaskForm(valid)).toBe(true);
+        expect(validateTaskForm({ ...valid, state_entity_id: '' })).toBe(false);
+        expect(validateTaskForm({ ...valid, state_value: ' ' })).toBe(false);
+        expect(validateTaskForm({ ...valid, state_value: 'unavailable' })).toBe(false);
+        // The state picker emits undefined when cleared.
+        expect(validateTaskForm({ ...valid, state_value: undefined as any })).toBe(false);
+
+        const below = { ...valid, state_condition: 'below' as const };
+        expect(validateTaskForm(below)).toBe(false);
+        expect(validateTaskForm({ ...below, state_value: 0 })).toBe(true);
+        expect(validateTaskForm({ ...below, state_value: '-2.5' })).toBe(true);
+    });
+});
+
+describe('withFieldChange', () => {
+    it('clears the state value only when it switches between a state and a number', () => {
+        const data = formData({ trigger_type: 'state', state_value: 'on' });
+        const below = withFieldChange(data, 'state_condition', 'below');
+        expect(below).toEqual({ ...data, state_condition: 'below', state_value: '' });
+        const filled = withFieldChange(below, 'state_value', 10);
+        expect(withFieldChange(filled, 'state_condition', 'above').state_value).toBe(10);
+        expect(withFieldChange(filled, 'state_condition', 'is').state_value).toBe('');
+        expect(withFieldChange(data, 'title', 'New').state_value).toBe('on');
+    });
+});
+
+describe('state task payloads', () => {
+    const data = formData({
+        trigger_type: 'state', state_entity_id: 'sensor.salt', state_condition: 'below', state_value: 10, interval_value: '',
+    });
+
+    it('sends the condition as text with a placeholder interval', () => {
+        expect(taskFormToAddPayload(data)).toMatchObject({
+            trigger_type: 'state', interval_value: 1, interval_type: 'days',
+            state_entity_id: 'sensor.salt', state_condition: 'below', state_value: '10',
+        });
+        expect(taskFormToAddPayload(formData())).not.toHaveProperty('state_condition');
+    });
+
+    it('sees no change when a stored value is reopened as is', () => {
+        const stored = {
+            id: 'x', title: 'Test Task', interval_value: 1, interval_type: 'days', last_performed: '2026-01-01T00:00:00+00:00',
+            trigger_type: 'state', state_entity_id: 'sensor.salt', state_condition: 'below', state_value: '10',
+        } as Task;
+        const opened = taskToFormData(stored, undefined, []);
+        const initial = taskFormToUpdates(opened, '2026-01-02');
+        // The number box emits a number for the same value.
+        expect(changedTaskUpdates(initial, taskFormToUpdates({ ...opened, state_value: 10 }, '2026-01-02'))).toEqual({});
+        expect(changedTaskUpdates(initial, taskFormToUpdates({ ...opened, state_value: 15 }, '2026-01-02')))
+            .toEqual({ state_value: '15' });
     });
 });
 
@@ -306,6 +361,9 @@ describe('changedTaskUpdates', () => {
             count_threshold: 5,
             runtime_entity_id: null,
             runtime_threshold: 0,
+            state_entity_id: null,
+            state_condition: 'is',
+            state_value: null,
         });
     });
 });
