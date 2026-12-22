@@ -4,7 +4,7 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
-## Unreleased
+## 3.3 — 2026-12-22
 
 - New: **Entity state** tasks come due because of another entity, so
   reminders your devices already have (a fridge filter sensor, a water
