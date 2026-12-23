@@ -4,7 +4,7 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
-## Unreleased
+## 3.5 — 2026-12-23
 
 - Fixed: **Send test notification** went to the task's last saved notify
   target, not the one selected in the dialog, so testing a new target before
