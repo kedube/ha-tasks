@@ -40,7 +40,7 @@ def main() -> int:
         "--bump",
         choices=("minor", "major"),
         default="minor",
-        help="minor: +0.1, the automatic release path (0.9 -> 1.0); "
+        help="minor: +0.1, the usual release (0.9 -> 1.0); "
         "major: the next whole version (1.6 -> 2.0)",
     )
     parser.add_argument(

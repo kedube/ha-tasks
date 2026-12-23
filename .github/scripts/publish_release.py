@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -36,12 +37,13 @@ import zipfile
 from pathlib import Path
 
 from generate_release_notes import release_notes
-from has_releasable_changes import RELEASE_TAG_RE, latest_tag
 
 COMPONENT = "custom_components/tasks/"
 PANEL = "panel/"
 PANEL_DIST = "panel/dist/"
 ASSET = "tasks.zip"
+# Release tags are the bare X.Y version (no "v" prefix).
+RELEASE_TAG_RE = re.compile(r"^(\d+)\.(\d+)$")
 FILE_MODES = {"100644": 0o100644, "100755": 0o100755}
 
 
@@ -66,6 +68,16 @@ def _gh(*args: str) -> str:
         msg = f"gh {' '.join(args)} failed: {result.stderr.strip()}"
         raise SystemExit(msg)
     return result.stdout
+
+
+def latest_tag() -> str | None:
+    """Highest release tag, compared numerically (10.0 after 9.9), or None."""
+    releases = []
+    for candidate in _git("tag").splitlines():
+        match = RELEASE_TAG_RE.match(candidate)
+        if match:
+            releases.append(((int(match[1]), int(match[2])), candidate))
+    return max(releases)[1] if releases else None
 
 
 def is_shipped(path: str) -> bool:

@@ -1,47 +1,36 @@
 name: Release
 
+# Releases are only ever started by hand (Actions -> Release -> Run workflow);
+# pushing to main never publishes one.
 on:
   workflow_dispatch:
     inputs:
       bump:
         description: "minor = +0.1 (0.9 -> 1.0), major = next whole version, none = re-publish an existing release, rebuilt from its tag"
         required: true
-        default: "none"
+        default: "minor"
         type: choice
         options:
-          - none
           - minor
           - major
+          - none
       version:
         description: "With none: the release to re-publish (default: the current version)"
         required: false
         default: ""
         type: string
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
 
 permissions: {}
 
 jobs:
   release:
     name: Bump version and publish release
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main'
-      )
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the release commit and tag, publish the release
-      actions: read # manual bumps: confirm CI passed for the released commit
-    # Job-level, so the CI completions this job skips (pull requests,
-    # schedules) never join the group; and queued rather than cancelled, so
-    # a release is never interrupted between pushing its tag and publishing.
+      actions: read # confirm CI passed for the released commit
+    # Queued rather than cancelled, so a release is never interrupted between
+    # pushing its tag and publishing.
     concurrency:
       group: release
       cancel-in-progress: false
@@ -60,49 +49,38 @@ jobs:
         with:
           python-version: "3.14"
 
-      # Automatic releases happen only when something users install changed
-      # since the last release tag; dependabot bumps, CI fixes, tests and docs
-      # wait for the next real release. Manual dispatch always releases.
+      # A new release is cut from the commit the run was started on, so it
+      # can't pick up something pushed to main in the meantime.
       - name: Decide what to release
         id: plan
         env:
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
-          EVENT_NAME: ${{ github.event_name }}
+          STARTED_SHA: ${{ github.sha }}
           BUMP_INPUT: ${{ inputs.bump }}
           VERSION_INPUT: ${{ inputs.version }}
         run: |
           current_sha="$(git rev-parse HEAD)"
           current_version="$(python .github/scripts/bump_version.py --print-current)"
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$BUMP_INPUT" = "none" ]; then
-              version="${VERSION_INPUT:-$current_version}"
-              if ! [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
-                echo "::error::version must look like 3.1, not '$version'."
-                exit 1
-              fi
-              echo "action=rebuild" >> "$GITHUB_OUTPUT"
-              echo "version=$version" >> "$GITHUB_OUTPUT"
-            else
-              echo "action=bump" >> "$GITHUB_OUTPUT"
+          if [ "$BUMP_INPUT" = "none" ]; then
+            version="${VERSION_INPUT:-$current_version}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::version must look like 3.1, not '$version'."
+              exit 1
             fi
+            echo "action=rebuild" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          if [ "$current_sha" = "$EXPECTED_SHA" ]; then
-            releasable="$(python .github/scripts/has_releasable_changes.py)"
-            if [ "$releasable" != "true" ]; then
-              echo "Skipping release: no user-facing changes since the last release."
-              echo "action=skip" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+          if [ "$current_sha" = "$STARTED_SHA" ]; then
             echo "action=bump" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # A re-run of a release run that pushed its release commit and tag
-          # but failed before publishing: finish that release.
-          if [ "$(git rev-parse "$current_sha^")" = "$EXPECTED_SHA" ] &&
+          # A re-run of a run that pushed its release commit and tag but
+          # failed before publishing (finish that release), or a second run
+          # started before the first one's push (already done).
+          if [ "$(git rev-parse "$current_sha^")" = "$STARTED_SHA" ] &&
             [ "$(git log -1 --format=%s "$current_sha")" = "chore(release): $current_version [skip ci]" ]; then
             echo "Main is at the release commit for $current_version; finishing that release."
             echo "action=finish" >> "$GITHUB_OUTPUT"
@@ -110,8 +88,8 @@ jobs:
             exit 0
           fi
 
-          echo "Skipping stale run for $EXPECTED_SHA because main is already at $current_sha."
-          echo "action=skip" >> "$GITHUB_OUTPUT"
+          echo "::error::This run was started on $STARTED_SHA, but main is at $current_sha. Start a new run from main."
+          exit 1
 
       # The bump path doesn't resurrect an unfinished earlier release (its
       # release may have been deleted on purpose); it says so instead.
@@ -119,20 +97,18 @@ jobs:
         if: steps.plan.outputs.action == 'bump'
         run: python .github/scripts/publish_release.py check-latest
 
-      # Automatic releases follow a green CI run by construction; a manual
-      # bump could otherwise publish a commit whose CI failed or never ran.
       - name: Confirm CI passed for the commit being released
-        if: steps.plan.outputs.action == 'bump' && github.event_name == 'workflow_dispatch'
+        if: steps.plan.outputs.action == 'bump'
         run: python .github/scripts/verify_ci.py HEAD
 
-      # Versions are X.Y: each automatic release adds 0.1, rolling over to
-      # the next major after .9 (0.9 -> 1.0). Tags and release names are the
+      # Versions are X.Y: a minor release adds 0.1, rolling over to the
+      # next major after .9 (0.9 -> 1.0). Tags and release names are the
       # bare version, with no "v" prefix.
       - name: Bump version and rotate changelog
         if: steps.plan.outputs.action == 'bump'
         id: bump
         env:
-          BUMP_TYPE: ${{ inputs.bump || 'minor' }}
+          BUMP_TYPE: ${{ inputs.bump }}
         run: |
           new_version="$(python .github/scripts/bump_version.py --bump "$BUMP_TYPE")"
           python .github/scripts/update_changelog.py "$new_version"
@@ -158,7 +134,6 @@ jobs:
       # release or completes an unfinished one; rebuild re-publishes an
       # existing release and warns if its published zip didn't match the tag.
       - name: Publish the GitHub release
-        if: steps.plan.outputs.action != 'skip'
         env:
           VERSION: ${{ steps.bump.outputs.version || steps.plan.outputs.version }}
           MODE: ${{ steps.plan.outputs.action == 'rebuild' && 'rebuild' || 'finish' }}

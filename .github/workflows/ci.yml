@@ -12,9 +12,9 @@ on:
 permissions: {}
 
 # Keyed on the event too: a scheduled or manually dispatched run queued
-# behind a push run on main would otherwise replace (cancel) it, and only a
-# push run's success triggers the Release workflow. workflow_dispatch runs on
-# any ref — the rebuild-panel workflow uses that to test its pushed commits.
+# behind a push run on main would otherwise replace (cancel) it.
+# workflow_dispatch runs on any ref — the rebuild-panel workflow uses that to
+# test its pushed commits.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

@@ -117,16 +117,23 @@ The **CI** workflow runs on every pull request, on every push to `main`, weekly,
 
 A weekly, non-blocking **HA next** job runs pytest and the smoke test against the newest Home Assistant pre-release, as an early warning of upstream breaking changes. Dependabot keeps the panel's npm dependencies and the smoke test's pins current. Its npm pull requests get the bundles rebuilt automatically: the rebuild runs the updated npm packages without write access or install scripts, a separate job pushes the result, and CI is then started on the pushed commit so the pull request shows checks for the rebuilt bundle.
 
-When CI passes for a push to `main` and something users install has changed since the last release — anything in `custom_components/tasks/` apart from the panel's build tooling and committed bundles, or `hacs.json` — the **Release** workflow:
+Releases are started by hand; pushing to `main` never publishes one. Once CI has passed on `main`, open **Actions → Release → Run workflow** and pick:
 
-1. bumps the version by 0.1 (in `const.py` and `manifest.json` together). Versions are `X.Y`, and after `.9` they roll over to the next whole number: 1.8 → 1.9 → 2.0.
-2. turns the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) into that version's notes
-3. pushes the release commit and the bare version tag, such as `1.9` (no `v` prefix), together
-4. publishes a GitHub release with the same name and `tasks.zip` attached, both built from that tag
+- **minor** (the default): the next version, 1.8 → 1.9. Versions are `X.Y`, and after `.9` they roll over to the next whole number, 1.9 → 2.0.
+- **major**: the next whole number, 1.6 → 2.0
+- **none**: no new version; re-publish an existing one (see below)
 
-Pushes that only touch dependencies, CI, tests or docs (including dependabot's pull requests and their rebuilt panel bundles) don't release on their own; they ship with the next release that has a user-facing change. To release one anyway, run the workflow by hand and pick **minor**. To jump to the next whole number (1.6 → 2.0), pick **major**. Both refuse to run unless CI has passed on the commit being released.
+For **minor** and **major**, the workflow:
 
-If a release run fails after pushing its tag, re-run it to finish the release. To re-publish an existing release — say, to restore a missing or wrong `tasks.zip` — run the workflow by hand with **none** (and a **version**, if it isn't the current one): it rebuilds the zip and the notes from the release's tag, and warns if the zip it replaces didn't match.
+1. checks that CI passed on the commit being released, and stops if it didn't
+2. bumps the version (in `const.py` and `manifest.json` together)
+3. turns the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) into that version's notes
+4. pushes the release commit and the bare version tag, such as `1.9` (no `v` prefix), together
+5. publishes a GitHub release with the same name and `tasks.zip` attached, both built from that tag
+
+From a terminal, `gh workflow run release.yml -f bump=minor` does the same.
+
+If a release run fails after pushing its tag, re-run it to finish the release. If something else has been pushed to `main` since, or to re-publish an existing release — say, to restore a missing or wrong `tasks.zip` — run the workflow with **none** (and a **version**, if it isn't the current one): it rebuilds the zip and the notes from the release's tag, and warns if the zip it replaces didn't match.
 
 ## License
 

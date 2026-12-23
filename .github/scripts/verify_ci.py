@@ -1,9 +1,8 @@
 """
-Check that CI passed on the commit a manual release is cut from.
+Check that CI passed on the commit a release is cut from.
 
-Used by .github/workflows/release.yml for manually dispatched minor/major
-bumps (automatic releases only ever run after a green CI run). Exits 1 with
-an error annotation unless the CI workflow has a successful run for the
+Used by .github/workflows/release.yml for minor and major releases. Exits 1
+with an error annotation unless the CI workflow has a successful run for the
 commit.
 
 Release bookkeeping commits ("chore(release): X.Y [skip ci]") never run CI.

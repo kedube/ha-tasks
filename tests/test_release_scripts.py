@@ -2,12 +2,15 @@
 
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).parent.parent
 SCRIPTS_DIR = REPO_ROOT / ".github" / "scripts"
@@ -341,110 +344,73 @@ def test_release_notes_without_previous_tags(tmp_path, monkeypatch, capsys) -> N
     assert _generate_notes(empty, monkeypatch, capsys, "0.1") == "Release 0.1.\n"
 
 
-# --- has_releasable_changes.py -----------------------------------------------
+# --- release.yml -------------------------------------------------------------
 
 
-def _releasable(tmp_path, monkeypatch, capsys) -> str:
-    monkeypatch.chdir(tmp_path)
-    load_script("has_releasable_changes").main()
-    return capsys.readouterr().out.strip()
+def _release_workflow() -> dict:
+    path = REPO_ROOT / ".github" / "workflows" / "release.yml"
+    return yaml.safe_load(path.read_text())
 
 
-def test_dependency_ci_and_docs_changes_do_not_release(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    _git(tmp_path, "init", "-q")
-    _commit_files(tmp_path, "initial", "custom_components/tasks/__init__.py")
-    _git(tmp_path, "tag", "2.9")
-    _commit_files(tmp_path, "pip bump", "requirements.txt")
-    _commit_files(tmp_path, "actions bump", ".github/workflows/release.yml")
-    _commit_files(
-        tmp_path,
-        "npm bump",
-        "custom_components/tasks/panel/package.json",
-        "custom_components/tasks/panel/package-lock.json",
+def test_releases_only_start_by_hand() -> None:
+    # YAML 1.1 reads the bare key "on" as True.
+    assert list(_release_workflow()[True]) == ["workflow_dispatch"]
+
+
+def _plan(repo: Path, started_sha: str, bump: str = "minor", version: str = ""):
+    """Run the workflow's "Decide what to release" step on repo's HEAD."""
+    steps = _release_workflow()["jobs"]["release"]["steps"]
+    script = next(step["run"] for step in steps if step.get("id") == "plan")
+    output = repo.parent / "github_output"
+    output.write_text("")
+    result = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", script],
+        cwd=repo,
+        env={
+            **os.environ,
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(output),
+            "STARTED_SHA": started_sha,
+            "BUMP_INPUT": bump,
+            "VERSION_INPUT": version,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    _commit_files(tmp_path, "rebuild", "custom_components/tasks/panel/dist/main.js")
-    _commit_files(tmp_path, "Fix CI", "scripts/e2e_smoke.py", "CONTRIBUTING.md")
-    _commit_files(tmp_path, "tests", "tests/test_x.py", "README.md")
-
-    assert _releasable(tmp_path, monkeypatch, capsys) == "false"
+    outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    return result, outputs
 
 
-def test_user_facing_changes_release(tmp_path, monkeypatch, capsys) -> None:
-    _git(tmp_path, "init", "-q")
-    _commit_files(tmp_path, "initial", "custom_components/tasks/__init__.py")
-    _git(tmp_path, "tag", "2.9")
-    _commit_files(tmp_path, "pip bump", "requirements.txt")
-    assert _releasable(tmp_path, monkeypatch, capsys) == "false"
+def test_release_plan(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    scripts = repo / ".github" / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy(SCRIPTS_DIR / "bump_version.py", scripts)
+    const, manifest = write_version_fixtures(repo, "3.4")
+    _git(repo, "init", "-q")
+    _commit(repo, "a", "feature")
+    started = _git(repo, "rev-parse", "HEAD")
 
-    for path in (
-        "custom_components/tasks/sensor.py",
-        "custom_components/tasks/panel/src/app.ts",
-        "custom_components/tasks/translations/en.json",
-        "hacs.json",
-    ):
-        _git(tmp_path, "tag", "-f", "2.9")
-        _commit_files(tmp_path, f"change {path}", path)
-        assert _releasable(tmp_path, monkeypatch, capsys) == "true", path
+    assert _plan(repo, started)[1] == {"action": "bump"}
+    assert _plan(repo, started, "major")[1] == {"action": "bump"}
+    assert _plan(repo, started, "none")[1] == {"action": "rebuild", "version": "3.4"}
+    assert _plan(repo, started, "none", "3.1")[1]["version"] == "3.1"
+    result, outputs = _plan(repo, started, "none", "v3.1")
+    assert (result.returncode, outputs) == (1, {})
 
+    # The run pushed 3.5 and then failed: re-running it finishes 3.5 instead
+    # of bumping again.
+    const.write_text(CONST_TEMPLATE.format(version="3.5"))
+    manifest.write_text(MANIFEST_TEMPLATE.format(version="3.5"))
+    _commit(repo, "b", "chore(release): 3.5 [skip ci]")
+    assert _plan(repo, started)[1] == {"action": "finish", "version": "3.5"}
 
-def test_compares_against_the_numerically_latest_release_tag(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    """10.0 is newer than 9.9, and stray tags never count as releases."""
-    _git(tmp_path, "init", "-q")
-    _commit_files(tmp_path, "initial", "custom_components/tasks/__init__.py")
-    _git(tmp_path, "tag", "9.9")
-    _commit_files(tmp_path, "feature", "custom_components/tasks/sensor.py")
-    _git(tmp_path, "tag", "10.0")
-    _commit_files(tmp_path, "docs", "README.md")
-    _git(tmp_path, "tag", "v1.5.27", "HEAD~2")
-    _git(tmp_path, "tag", "nightly", "HEAD~2")
-    monkeypatch.chdir(tmp_path)
-    assert load_script("has_releasable_changes").latest_tag() == "10.0"
-    assert _releasable(tmp_path, monkeypatch, capsys) == "false"
-
-
-def test_moving_a_file_out_of_the_integration_releases(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    """With rename detection the diff listed only the new, non-shipped path."""
-    _git(tmp_path, "init", "-q")
-    helper = tmp_path / "custom_components" / "tasks" / "helper.py"
-    helper.parent.mkdir(parents=True)
-    helper.write_text("".join(f"line {i} of the helper module\n" for i in range(40)))
-    _git(tmp_path, "add", "-A")
-    _git(tmp_path, "commit", "-qm", "initial")
-    _git(tmp_path, "tag", "3.1")
-    (tmp_path / "scripts").mkdir()
-    _git(tmp_path, "mv", "custom_components/tasks/helper.py", "scripts/helper.py")
-    _git(tmp_path, "commit", "-qm", "move the helper out")
-
-    assert _releasable(tmp_path, monkeypatch, capsys) == "true"
-
-
-def test_untagged_repository_releases(tmp_path, monkeypatch, capsys) -> None:
-    _git(tmp_path, "init", "-q")
-    _commit_files(tmp_path, "initial", "README.md")
-    assert _releasable(tmp_path, monkeypatch, capsys) == "true"
-
-
-def test_shallow_clone_without_tags_fails_instead_of_releasing(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    origin = tmp_path / "origin"
-    origin.mkdir()
-    _git(origin, "init", "-q")
-    _commit_files(origin, "initial", "custom_components/tasks/__init__.py")
-    _git(origin, "tag", "3.0")
-    _commit_files(origin, "docs", "README.md")
-    clone = tmp_path / "clone"
-    _git(tmp_path, "clone", "-q", "--depth", "1", origin.as_uri(), str(clone))
-    assert _git(clone, "tag") == ""
-
-    with pytest.raises(SystemExit, match="shallow clone"):
-        _releasable(clone, monkeypatch, capsys)
+    # Something else was pushed since: refuse rather than release it.
+    _commit(repo, "c", "another feature")
+    result, outputs = _plan(repo, started)
+    assert (result.returncode, outputs) == (1, {})
+    assert "::error::This run was started on" in result.stdout
 
 
 # --- publish_release.py ------------------------------------------------------
@@ -695,6 +661,18 @@ def test_publish_rejects_bad_versions_and_missing_tags(
     with pytest.raises(SystemExit, match="does not exist"):
         publish.publish("9.9", "rebuild")
     assert github.calls == []
+
+
+def test_latest_tag_is_the_numerically_highest_release(tmp_path, monkeypatch) -> None:
+    """10.0 is newer than 9.9, and stray tags never count as releases."""
+    _git(tmp_path, "init", "-q")
+    _commit(tmp_path, "a", "initial")
+    monkeypatch.chdir(tmp_path)
+    publisher = load_script("publish_release")
+    assert publisher.latest_tag() is None
+    for tag in ("9.9", "10.0", "v11.5.27", "nightly"):
+        _git(tmp_path, "tag", tag)
+    assert publisher.latest_tag() == "10.0"
 
 
 def test_check_latest_warns_about_an_unfinished_release(
