@@ -169,7 +169,7 @@ The count tiles only count the tasks that match your filters.
 
 Turn on notifications in the **Notifications** section of a task's settings:
 
-- **Notify target:** where to send it (default `notify.notify`). Pick a `notify.*` service, such as `notify.mobile_app_your_phone`, or a notify entity, such as the one the [SMTP integration](https://www.home-assistant.io/integrations/smtp) creates for each email recipient.
+- **Notify target:** where to send it. The default, `notify.notify`, usually reaches every phone with the companion app and never sends email. To choose, pick a `notify.*` service, such as `notify.mobile_app_your_phone`, or a notify entity, such as the one the [SMTP integration](https://www.home-assistant.io/integrations/smtp) creates for each email recipient.
 - **Notify when:** when the task is due, overdue, or both.
 - **Days before due:** an early reminder for time-based and fixed-date tasks.
 - **Time of day:** when the reminder is sent (default 09:00).

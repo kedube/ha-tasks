@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Wird geladen...",
-        "none": "Keine",
         "ungrouped": "Ohne Gruppe",
         "cancel": "Abbrechen",
         "invalid_date": "Ungültiges Datum eingegeben."
@@ -34,6 +33,7 @@
         "below": "Ist unter"
     },
     "notifications": {
+        "default_target": "Standard (notify.notify)",
         "when": {
             "due": "Fällig",
             "overdue": "Überfällig",

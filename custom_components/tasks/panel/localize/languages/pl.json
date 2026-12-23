@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Ładowanie...",
-        "none": "Brak",
         "ungrouped": "Bez grupy",
         "cancel": "Anuluj",
         "invalid_date": "Wprowadzono nieprawidłową datę."
@@ -34,6 +33,7 @@
         "below": "Jest poniżej"
     },
     "notifications": {
+        "default_target": "Domyślny (notify.notify)",
         "when": {
             "due": "Termin",
             "overdue": "Po terminie",

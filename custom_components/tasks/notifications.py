@@ -16,6 +16,7 @@ import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
+import attr
 import voluptuous as vol
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Event, HomeAssistant, callback
@@ -262,6 +263,39 @@ class NotificationManager:
             # don't retry every minute and spam the log; try again tomorrow.
             return False
 
+        if not await self._async_deliver(task, kind, days_until_due, force=force):
+            return False
+        self._store.update_notification_state(
+            task_id,
+            last_notification_kind=kind,
+            last_notification_date=today,
+        )
+        return True
+
+    async def async_send_test(
+        self, task_id: str, *, target: str | None, url: str | None
+    ) -> bool:
+        """
+        Send a task's notification with settings that may not be saved yet.
+
+        Nothing is recorded: a test must not count as the day's notification,
+        least of all when it went to another target than the saved one.
+        """
+        task = self._store.tasks.get(task_id)
+        if task is None:
+            return False
+        task = attr.evolve(task, notification_target=target, notification_url=url)
+        kind, days_until_due = self._notification_kind(task)
+        return await self._async_deliver(
+            task, kind or "manual", days_until_due, force=True
+        )
+
+    async def _async_deliver(
+        self, task: Task, kind: str | None, days_until_due: int | None, *, force: bool
+    ) -> bool:
+        """Send one notification to the task's target; False if that failed."""
+        task_id = task.id
+        today = dt_util.now().date().isoformat()
         domain, service = resolve_notify_service(task.notification_target)
         entity_id = resolve_notify_entity(self.hass, task.notification_target)
         if entity_id is not None and not self._entity_available(entity_id):
@@ -297,7 +331,8 @@ class NotificationManager:
                 )
         except _SEND_ERRORS as err:
             # One concise warning per failure day, not a per-minute traceback.
-            if self._send_failed_on.get(task_id) != today:
+            # Someone is waiting for the result of a forced send: always log it.
+            if force or self._send_failed_on.get(task_id) != today:
                 _LOGGER.warning(
                     "Failed to send notification for task %s via %s.%s: %s",
                     task_id,
@@ -310,11 +345,6 @@ class NotificationManager:
             return False
 
         self._send_failed_on.pop(task_id, None)
-        self._store.update_notification_state(
-            task_id,
-            last_notification_kind=kind,
-            last_notification_date=today,
-        )
         return True
 
     def _entity_available(self, entity_id: str) -> bool:

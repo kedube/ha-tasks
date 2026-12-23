@@ -6,7 +6,7 @@ import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
 import { showToast } from '../toast';
 import { dialogFooter, historyStyles, renderHistoryList } from '../util';
-import { loadLabelRegistry, loadRegistryEntries, loadTask, updateTask } from '../data/websockets';
+import { loadLabelRegistry, loadRegistryEntries, loadTask, testNotification, updateTask } from '../data/websockets';
 import { renderTaskField, taskFieldStyles } from './task-fields';
 import { calendarDateInZone } from '../compute';
 import {
@@ -42,7 +42,6 @@ class HMEditDialog extends LitElement {
     @state() private _taskId: string | null = null;
     @state() private _formData: TaskFormData = emptyTaskFormData();
     @state() private _history: HistoryEntry[] = [];
-    private _entityId?: string;
     /** The update payload of the form as opened, the baseline for a save. */
     private _initialUpdates: Record<string, any> = {};
 
@@ -67,7 +66,6 @@ class HMEditDialog extends LitElement {
                 : [];
             this._formData = taskToFormData(task, entity, labels);
             this._initialUpdates = taskFormToUpdates(this._formData, this._today);
-            this._entityId = entity?.entity_id;
             this._history = task.history ?? [];
             this._taskId = task.id;
         } catch (e) {
@@ -110,18 +108,16 @@ class HMEditDialog extends LitElement {
         this._taskId = null;
         this._formData = emptyTaskFormData();
         this._initialUpdates = {};
-        this._entityId = undefined;
         this._history = [];
     }
 
-    /** Send the task's notification now (uses the last saved settings). */
+    /** Send the notification now, to the target the form shows, saved or not. */
     private async _handleTestNotification() {
-        if (!this._entityId) return;
+        if (!this._taskId) return;
 
+        const { notification_target, notification_url } = taskFormToUpdates(this._formData, this._today);
         try {
-            await this.hass!.callService("tasks", "send_task_notification", {
-                entity_id: this._entityId,
-            });
+            await testNotification(this.hass!, this._taskId, notification_target, notification_url);
         } catch (e) {
             console.error("Failed to send test notification:", e);
             showToast(this, localize('panel.dialog.edit_task.alerts.test_error', this.hass!.language));

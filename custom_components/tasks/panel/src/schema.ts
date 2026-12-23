@@ -331,7 +331,7 @@ export const notificationFieldList = (
             selector: {
                 select: {
                     options: [
-                        { value: "", label: localize("common.none", lang) },
+                        { value: "", label: localize("notifications.default_target", lang) },
                         ...notifyTargets,
                     ],
                     mode: "dropdown",

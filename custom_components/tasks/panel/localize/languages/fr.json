@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Chargement...",
-        "none": "Aucun",
         "ungrouped": "Sans groupe",
         "cancel": "Annuler",
         "invalid_date": "Date saisie non valide."
@@ -34,6 +33,7 @@
         "below": "Est inférieur à"
     },
     "notifications": {
+        "default_target": "Par défaut (notify.notify)",
         "when": {
             "due": "À échéance",
             "overdue": "En retard",

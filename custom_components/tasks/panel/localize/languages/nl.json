@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Laden...",
-        "none": "Geen",
         "ungrouped": "Niet gegroepeerd",
         "cancel": "Annuleren",
         "invalid_date": "Ongeldige datum ingevoerd."
@@ -34,6 +33,7 @@
         "below": "Is lager dan"
     },
     "notifications": {
+        "default_target": "Standaard (notify.notify)",
         "when": {
             "due": "Op vervaldatum",
             "overdue": "Achterstallig",

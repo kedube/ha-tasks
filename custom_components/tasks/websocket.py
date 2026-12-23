@@ -280,6 +280,45 @@ def websocket_reset_count(
     connection.send_result(msg["id"], {"success": True})
 
 
+# Admin only, unlike the send_task_notification service: that one sends to the
+# saved target, while this one takes any target from the caller.
+@_register
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "tasks/test_notification",
+        vol.Required("task_id"): str,
+        vol.Required("notification_target"): TASK_FIELD_VALIDATORS[
+            "notification_target"
+        ],
+        vol.Required("notification_url"): TASK_FIELD_VALIDATORS["notification_url"],
+    }
+)
+@websocket_api.async_response
+async def websocket_test_notification(
+    hass: HomeAssistant, connection: connection.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a task's notification using the edit dialog's unsaved settings."""
+    data = hass.data.get(DOMAIN)
+    if data is None or data.notifications is None:
+        connection.send_error(msg["id"], "invalid_input", "Tasks is not loaded")
+        return
+    if msg["task_id"] not in data.store.tasks:
+        connection.send_error(msg["id"], "not_found", "Task not found")
+        return
+    target = msg["notification_target"]
+    if not await data.notifications.async_send_test(
+        msg["task_id"], target=target, url=msg["notification_url"]
+    ):
+        connection.send_error(
+            msg["id"],
+            "send_failed",
+            f"Could not send to {target or 'notify.notify'}; see the log",
+        )
+        return
+    connection.send_result(msg["id"], {"success": True})
+
+
 @_register
 @websocket_api.websocket_command({vol.Required("type"): "tasks/get_groups"})
 @callback

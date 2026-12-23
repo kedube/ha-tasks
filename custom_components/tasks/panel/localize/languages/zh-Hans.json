@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "正在加载…",
-        "none": "无",
         "ungrouped": "未分组",
         "cancel": "取消",
         "invalid_date": "输入的日期无效。"
@@ -34,6 +33,7 @@
         "below": "低于"
     },
     "notifications": {
+        "default_target": "默认 (notify.notify)",
         "when": {
             "due": "到期时",
             "overdue": "逾期时",

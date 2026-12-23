@@ -4,6 +4,16 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
+## Unreleased
+
+- Fixed: **Send test notification** went to the task's last saved notify
+  target, not the one selected in the dialog, so testing a new target before
+  saving it could alert every phone instead (#48). A test also no longer
+  counts as that day's reminder.
+- Changed: the default notify target is now listed as **Default
+  (notify.notify)**. It was called **None**, although it usually notifies every
+  phone.
+
 ## 3.4 — 2026-12-23
 
 - New: tasks can notify **notify entities**, such as the ones the SMTP

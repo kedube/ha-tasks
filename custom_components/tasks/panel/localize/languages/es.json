@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Cargando...",
-        "none": "Ninguno",
         "ungrouped": "Sin grupo",
         "cancel": "Cancelar",
         "invalid_date": "La fecha introducida no es válida."
@@ -34,6 +33,7 @@
         "below": "Es menor que"
     },
     "notifications": {
+        "default_target": "Predeterminado (notify.notify)",
         "when": {
             "due": "Al vencer",
             "overdue": "Con retraso",

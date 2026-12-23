@@ -47,6 +47,20 @@ export const updateTask = (hass: HomeAssistant, payload: Record<string, any>): P
         ...payload,
     })
 
+/** Send a task's notification to the given (possibly unsaved) target. */
+export const testNotification = (
+    hass: HomeAssistant,
+    id: string,
+    target: string | null,
+    url: string | null,
+): Promise<void> =>
+    hass.callWS({
+        type: 'tasks/test_notification',
+        task_id: id,
+        notification_target: target,
+        notification_url: url,
+    })
+
 export const loadGroups = (hass: HomeAssistant): Promise<string[]> =>
     hass.callWS({
         type: 'tasks/get_groups',

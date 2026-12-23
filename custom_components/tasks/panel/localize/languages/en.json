@@ -1,7 +1,6 @@
 {
     "common": {
         "loading": "Loading...",
-        "none": "None",
         "ungrouped": "Ungrouped",
         "cancel": "Cancel",
         "invalid_date": "Invalid date entered."
@@ -34,6 +33,7 @@
         "below": "Is below"
     },
     "notifications": {
+        "default_target": "Default (notify.notify)",
         "when": {
             "due": "Due",
             "overdue": "Overdue",

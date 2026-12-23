@@ -99,6 +99,7 @@ Services (`reset_last_performed`, `increment_count`, `reset_count`, `snooze_task
 | `tasks/complete_task` | mark complete (applies trigger `on_complete`); the one mutation open to non-admin users — those with control permission on the task's entity, so not read-only users |
 | `tasks/remove_task` | delete |
 | `tasks/increment_count` / `reset_count` | counter management |
+| `tasks/test_notification` | send a task's notification to the target and Open URL given in the call (the edit dialog's test button, which tests unsaved settings); nothing is recorded |
 | `tasks/subscribe_updates` | push channel — an event per `SIGNAL_TASKS_CHANGED` |
 | `tasks/get_config` | config entry data/options, the integration version, and the resolved `due_soon_days` window |
 

@@ -202,3 +202,66 @@ async def test_waits_for_home_assistant_to_start(hass, hass_storage) -> None:
         hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
         await hass.async_block_till_done()
         assert len(calls) == 1
+
+
+async def _test_button(client, **overrides) -> dict:
+    await client.send_json_auto_id(
+        {
+            "type": "tasks/test_notification",
+            "task_id": TASK_ID,
+            "notification_target": RECIPIENT,
+            "notification_url": None,
+            **overrides,
+        }
+    )
+    return await client.receive_json()
+
+
+async def test_test_button_sends_to_the_unsaved_target(
+    hass, setup_entry, mail, hass_ws_client
+) -> None:
+    """It used the saved target: here the default, which is every phone (#48)."""
+    phones = async_mock_service(hass, "notify", "notify")
+    data = await _add(
+        hass, notification_target=None, last_performed=dt_util.now().isoformat()
+    )
+    client = await hass_ws_client(hass)
+
+    url = "https://example.com/manual"
+    assert (await _test_button(client, notification_url=url))["success"]
+    text = f"Change Filter notification sent.\n\n{url}"
+    assert mail.sent == [("Change Filter", text)]
+    assert phones == []
+
+    # Neither saved nor counted as the day's notification.
+    task = data.store.tasks[TASK_ID]
+    assert (task.notification_target, task.notification_url) == (None, None)
+    assert task.last_notification_date is None
+
+    assert (await _test_button(client, notification_target=None))["success"]
+    assert len(phones) == 1
+    assert len(mail.sent) == 1
+
+
+async def test_test_button_reports_failures(
+    hass, setup_entry, mail, hass_ws_client, hass_read_only_access_token
+) -> None:
+    async_mock_service(hass, "notify", "notify")
+    await _add(hass, notification_target=None)
+    client = await hass_ws_client(hass)
+
+    result = await _test_button(client, notification_target="notify.gone")
+    assert result["error"]["code"] == "send_failed"
+    assert "notify.gone" in result["error"]["message"]
+    _set_available(mail, False)
+    assert (await _test_button(client))["error"]["code"] == "send_failed"
+    _set_available(mail, True)
+    result = await _test_button(client, task_id="missing")
+    assert result["error"]["code"] == "not_found"
+    result = await _test_button(client, notification_url="javascript:alert(1)")
+    assert result["error"]["code"] == "invalid_format"
+
+    # Any target can be passed in, so only admins may.
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    assert (await _test_button(client))["error"]["code"] == "unauthorized"
+    assert mail.sent == []
