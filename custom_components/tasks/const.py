@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 
-VERSION = "3.3"
+VERSION = "3.4"
 NAME = "Tasks"
 MANUFACTURER = "@TJPoorman"
 

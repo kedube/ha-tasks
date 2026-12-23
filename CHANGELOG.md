@@ -4,7 +4,7 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
-## Unreleased
+## 3.4 — 2026-12-23
 
 - New: tasks can notify **notify entities**, such as the ones the SMTP
   integration creates for each email recipient, not only `notify.*` services.
