@@ -39,8 +39,8 @@
       "description": "La tâche \"{title}\" surveille `{entity_id}`, mais cette entité n'existe plus. La tâche ne pourra pas arriver à échéance tant que l'entité ne sera pas de retour ou que la tâche ne sera pas mise à jour pour surveiller une autre entité."
     },
     "missing_notify_service": {
-      "title": "Le service de notification pour \"{title}\" est introuvable",
-      "description": "La tâche \"{title}\" envoie des notifications via `{service}`, mais ce service n'est pas disponible. Les notifications pour cette tâche échoueront tant que le service ne sera pas de retour ou que la tâche ne sera pas mise à jour pour utiliser un autre service de notification."
+      "title": "La destination de notification pour \"{title}\" est introuvable",
+      "description": "La tâche \"{title}\" envoie des notifications via `{service}`, mais aucun service ni aucune entité de notification de ce nom n'est disponible. Les notifications pour cette tâche échoueront tant que la destination ne sera pas de retour ou que la tâche ne sera pas mise à jour pour en utiliser une autre."
     }
   },
   "exceptions": {

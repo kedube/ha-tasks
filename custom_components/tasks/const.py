@@ -1,5 +1,7 @@
 """Constants for the Tasks integration."""
 
+from typing import Any
+
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import config_validation as cv
@@ -47,16 +49,21 @@ PANEL_NAME = "tasks-panel"
 
 DEVICE_KEY = "tasks_hub"
 
+# The shared hub device's fields, as a plain dict: the device registry takes
+# them as keyword arguments, and unpacking a DeviceInfo for that is deprecated
+# since it became a dataclass (it stops working in Home Assistant 2027.12).
+DEVICE_FIELDS: dict[str, Any] = {
+    "identifiers": {(DOMAIN, DEVICE_KEY)},
+    "name": NAME,
+    "model": NAME,
+    "sw_version": VERSION,
+    "manufacturer": MANUFACTURER,
+}
+
 
 def device_info() -> DeviceInfo:
     """Return the shared hub DeviceInfo every entity attaches to."""
-    return DeviceInfo(
-        identifiers={(DOMAIN, DEVICE_KEY)},
-        name=NAME,
-        model=NAME,
-        sw_version=VERSION,
-        manufacturer=MANUFACTURER,
-    )
+    return DeviceInfo(**DEVICE_FIELDS)
 
 
 # Dispatcher signals fired by the TaskStore on mutations. Entities, the

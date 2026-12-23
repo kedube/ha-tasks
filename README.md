@@ -169,13 +169,13 @@ The count tiles only count the tasks that match your filters.
 
 Turn on notifications in the **Notifications** section of a task's settings:
 
-- **Notify service:** any `notify.*` service, such as `notify.mobile_app_your_phone` (default `notify.notify`).
+- **Notify target:** where to send it (default `notify.notify`). Pick a `notify.*` service, such as `notify.mobile_app_your_phone`, or a notify entity, such as the one the [SMTP integration](https://www.home-assistant.io/integrations/smtp) creates for each email recipient.
 - **Notify when:** when the task is due, overdue, or both.
 - **Days before due:** an early reminder for time-based and fixed-date tasks.
 - **Time of day:** when the reminder is sent (default 09:00).
-- **Open URL:** a link for the notification's **Open** button, such as the appliance manual.
+- **Open URL:** a link for the notification's **Open** button, such as the appliance manual. Notify entities can't show buttons, so they get the link in the message text.
 
-A task sends at most one notification of each kind per day, in Home Assistant's language. On the Home Assistant companion apps, notifications have **Mark complete** and **Snooze** buttons. The buttons only work for people who can control the task, so a read-only user's phone can show the notification but can't act on it. Snooze silences the task for a day; use [`tasks.snooze_task`](#taskssnooze_task) for longer. Checking a task off clears its notification on the phone. To try a task's notification right away, use **Send test notification** when editing the task.
+A task sends at most one notification of each kind per day, in Home Assistant's language. On the Home Assistant companion apps, notifications have **Mark complete** and **Snooze** buttons. The buttons only work for people who can control the task, so a read-only user's phone can show the notification but can't act on it. If a notify entity is unavailable, such as when the mail server is down, the notification goes out once it's back. Snooze silences the task for a day; use [`tasks.snooze_task`](#taskssnooze_task) for longer. Checking a task off clears its notification on the phone. To try a task's notification right away, use **Send test notification** when editing the task.
 
 ### Templates and CSV import/export
 
@@ -348,7 +348,7 @@ data:
 
 ### `tasks.send_task_notification`
 
-Sends the task's notification right away, whether or not it's due or snoozed. Handy for testing. The call fails with an error if the notification can't be sent, for example because the notify service doesn't exist.
+Sends the task's notification right away, whether or not it's due or snoozed. Handy for testing. The call fails with an error if the notification can't be sent, for example because the notify target doesn't exist or is unavailable.
 
 ```yaml
 action: tasks.send_task_notification
@@ -462,7 +462,7 @@ automation:
 
 **Other users can't see the panel.** Turn off **Admin only** under [Configuration](#configuration). They'll be able to view tasks and check them off, but not change them.
 
-**A count or runtime task stopped counting, or notifications stopped.** Check **Settings → System → Repairs**. Tasks reports a problem there when a device or notify service a task uses has gone, and clears it once that's fixed.
+**A count or runtime task stopped counting, or notifications stopped.** Check **Settings → System → Repairs**. Tasks reports a problem there when a device or notify target a task uses has gone, and clears it once that's fixed.
 
 **Reporting a bug?** Attach the diagnostics file from **Settings → Devices & services → Tasks → ⋮ → Download diagnostics**. Descriptions, notes, links, and tag IDs are removed from it automatically.
 

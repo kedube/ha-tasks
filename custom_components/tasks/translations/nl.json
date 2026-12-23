@@ -39,8 +39,8 @@
       "description": "De taak \"{title}\" bewaakt `{entity_id}`, maar die entiteit bestaat niet meer. De taak kan niet vervallen totdat de entiteit terugkeert of de taak wordt aangepast om een andere entiteit te bewaken."
     },
     "missing_notify_service": {
-      "title": "Meldingsservice voor \"{title}\" ontbreekt",
-      "description": "De taak \"{title}\" verstuurt meldingen via `{service}`, maar die service is niet beschikbaar. Meldingen voor deze taak zullen mislukken totdat de service terugkeert of de taak wordt aangepast om een andere meldingsservice te gebruiken."
+      "title": "Meldingsdoel voor \"{title}\" ontbreekt",
+      "description": "De taak \"{title}\" verstuurt meldingen via `{service}`, maar er is geen meldingsservice of meldingsentiteit met die naam beschikbaar. Meldingen voor deze taak zullen mislukken totdat het doel terugkeert of de taak wordt aangepast om een ander meldingsdoel te gebruiken."
     }
   },
   "exceptions": {

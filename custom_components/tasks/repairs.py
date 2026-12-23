@@ -2,7 +2,7 @@
 Repair issues for broken task references.
 
 A count/runtime/state task whose watched entity is gone, or a task whose notify
-service no longer exists, silently stops doing its job — the trigger never
+service or entity no longer exists, silently stops doing its job — the trigger never
 advances, or the notification never arrives. These checks surface both as
 Repairs issues (Settings → System → Repairs) and clear them automatically
 once the reference is valid again.
@@ -25,7 +25,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import const
-from .notifications import resolve_notify_service
+from .notifications import notify_target_exists, resolve_notify_service
 from .triggers import get_trigger
 
 if TYPE_CHECKING:
@@ -108,15 +108,22 @@ class RepairsManager:
     @callback
     def _refresh_filter_caches(self) -> None:
         """Recompute the entity/domain sets the bus event filters test."""
+        targets = {
+            resolve_notify_service(task.notification_target)
+            for task in self._store.tasks.values()
+            if task.notifications_enabled
+        }
+        self._notify_domains = {domain for domain, _name in targets}
         self._watched_entities = {
             entity_id
             for task in self._store.tasks.values()
             if (entity_id := get_trigger(task.trigger_type).watched_entity(task))
-        }
-        self._notify_domains = {
-            resolve_notify_service(task.notification_target)[0]
-            for task in self._store.tasks.values()
-            if task.notifications_enabled
+        } | {
+            # A notify target may be an entity; which one it is can change, so
+            # watch them all (a service's name simply never has a state).
+            f"{domain}.{name}".lower()
+            for domain, name in targets
+            if domain == "notify"
         }
 
     @callback
@@ -171,13 +178,15 @@ class RepairsManager:
                 )
                 missing_entities.add(entity_id)
 
-            if task.notifications_enabled:
-                domain, service = resolve_notify_service(task.notification_target)
-                if not self.hass.services.has_service(domain, service):
-                    expected[f"{ISSUE_MISSING_NOTIFY}_{task.id}"] = (
-                        ISSUE_MISSING_NOTIFY,
-                        {"title": task.title, "service": f"{domain}.{service}"},
-                    )
+            if task.notifications_enabled and not notify_target_exists(
+                self.hass, task.notification_target
+            ):
+                domain, name = resolve_notify_service(task.notification_target)
+                expected[f"{ISSUE_MISSING_NOTIFY}_{task.id}"] = (
+                    ISSUE_MISSING_NOTIFY,
+                    {"title": task.title, "service": f"{domain}.{name}"},
+                )
+                missing_entities.add(f"{domain}.{name}".lower())
 
         # Keep the watched-entity state listener in step with the watched set
         # (independent of the issue sync below — the set can change while the

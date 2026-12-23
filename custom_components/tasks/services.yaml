@@ -77,7 +77,7 @@ snooze_task:
 send_task_notification:
   name: Send Task Notification
   description: >
-    Immediately sends the task's notification using its configured notify service, regardless of due state or schedule.
+    Immediately sends the task's notification to its configured notify target, regardless of due state or schedule.
   fields:
     entity_id:
       name: Entity ID
@@ -253,8 +253,8 @@ create_task:
       selector:
         boolean:
     notification_target:
-      name: Notify Service
-      description: Notify service to use (e.g. notify.mobile_app_phone); empty uses notify.notify.
+      name: Notify Target
+      description: Notify service or notify entity to send to (e.g. notify.mobile_app_phone); empty uses notify.notify.
       required: false
       example: "notify.mobile_app_phone"
       selector:

@@ -5,7 +5,7 @@ import type { HomeAssistant } from "custom-card-helpers";
 import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
 import { showToast } from '../toast';
-import { dialogFooter, historyStyles, listNotifyServices, renderHistoryList } from '../util';
+import { dialogFooter, historyStyles, renderHistoryList } from '../util';
 import { loadLabelRegistry, loadRegistryEntries, loadTask, updateTask } from '../data/websockets';
 import { renderTaskField, taskFieldStyles } from './task-fields';
 import { calendarDateInZone } from '../compute';
@@ -17,6 +17,7 @@ import {
     hasInvalidLastPerformed,
     lastPerformedField,
     notificationFieldList,
+    notifyTargetOptions,
     optionalFieldList,
     taskFormToUpdates,
     taskToFormData,
@@ -170,7 +171,7 @@ class HMEditDialog extends LitElement {
                 </div>
 
                 <div class="fields-grid">
-                    ${notificationFieldList(this._formData, listNotifyServices(this.hass), lang).map(this._renderField)}
+                    ${notificationFieldList(this._formData, notifyTargetOptions(this.hass), lang).map(this._renderField)}
                 </div>
                 ${this._formData.notifications_enabled ? html`
                     <ha-button

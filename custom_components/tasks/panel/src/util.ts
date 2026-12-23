@@ -11,13 +11,6 @@ import { HistoryEntry } from './types';
  * talks to the frontend runtime.
  */
 
-/** Sorted "notify.<service>" ids from the frontend's service registry. */
-export const listNotifyServices = (hass: HomeAssistant): string[] =>
-    Object.keys(hass.services?.notify ?? {})
-        .filter((service) => service !== "notify")
-        .map((service) => `notify.${service}`)
-        .sort((a, b) => a.localeCompare(b));
-
 /**
  * Newer HA slots dialog buttons through ha-dialog-footer; older HA expects
  * them slotted directly. Render whichever this frontend supports.

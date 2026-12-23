@@ -5,7 +5,6 @@ import type { HomeAssistant } from "custom-card-helpers";
 import { localize } from '../../localize/localize';
 import { commonStyle } from '../styles';
 import { showToast } from '../toast';
-import { listNotifyServices } from '../util';
 import { saveTask } from '../data/websockets';
 import { renderTaskField, taskFieldStyles } from './task-fields';
 import {
@@ -15,6 +14,7 @@ import {
     hasInvalidLastPerformed,
     lastPerformedField,
     notificationFieldList,
+    notifyTargetOptions,
     optionalFieldList,
     taskFormToAddPayload,
     validateTaskForm,
@@ -103,7 +103,7 @@ class HMTaskForm extends LitElement {
                     ${localize('panel.cards.new.sections.notifications', this.hass.language)}
                 </div>
                 <div class="fields-grid">
-                    ${notificationFieldList(this._formData, listNotifyServices(this.hass), this.hass.language).map(this._renderField)}
+                    ${notificationFieldList(this._formData, notifyTargetOptions(this.hass), this.hass.language).map(this._renderField)}
                 </div>
             </ha-expansion-panel>
         `;

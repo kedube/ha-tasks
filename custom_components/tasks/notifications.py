@@ -1,7 +1,8 @@
 """
 Per-task notifications for Tasks.
 
-Each task can opt into notifications through a notify service of its choice.
+Each task can opt into notifications through a notify service or notify entity
+of its choice.
 The manager re-evaluates every minute (to honor each task's send time) and on
 every task change, sends at most one notification per task, kind, and day,
 and handles the actionable buttons (complete / snooze) coming back from the
@@ -16,10 +17,13 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
@@ -98,6 +102,37 @@ def resolve_notify_service(value: str | None) -> tuple[str, str]:
     return ("notify", value)
 
 
+@callback
+def resolve_notify_entity(hass: HomeAssistant, value: str | None) -> str | None:
+    """
+    Return the notify entity a target names, or None if it isn't one.
+
+    Services and entities share the "notify.<name>" form. Integrations are
+    moving from the former to the latter (SMTP creates one entity per
+    recipient), and entities are only reachable through notify.send_message.
+    A service wins when both exist: it is what the target meant before
+    entities were supported, and only services take the action buttons.
+    """
+    domain, name = resolve_notify_service(value)
+    if domain != "notify" or hass.services.has_service(domain, name):
+        return None
+    entity_id = f"{domain}.{name}".lower()
+    if hass.states.get(entity_id) is not None:
+        return entity_id
+    # Registered but not loaded (yet): still an entity, just not available.
+    entry = er.async_get(hass).async_get(entity_id)
+    return entity_id if entry is not None and not entry.disabled else None
+
+
+@callback
+def notify_target_exists(hass: HomeAssistant, value: str | None) -> bool:
+    """Whether a target names an existing notify service or entity."""
+    return (
+        hass.services.has_service(*resolve_notify_service(value))
+        or resolve_notify_entity(hass, value) is not None
+    )
+
+
 class NotificationManager:
     """Send per-task notifications and handle mobile notification actions."""
 
@@ -116,6 +151,10 @@ class NotificationManager:
         # queueing a task each (count/runtime ticks fire many change signals).
         self._pass_task: asyncio.Task[None] | None = None
         self._rerun = False
+        # Nothing is sent before Home Assistant has started: until then the
+        # integrations providing the notify targets may not have loaded, and
+        # each attempt would fail and back off until the next day.
+        self._started = False
         # Tasks whose last send failed, with the day it failed on, so a broken
         # notify target is retried at most once per day instead of every tick.
         self._send_failed_on: dict[str, str] = {}
@@ -139,12 +178,20 @@ class NotificationManager:
                 const.EVENT_TASK_COMPLETED, self._handle_task_completed
             ),
         ]
-        self._schedule_processing()
+
+        @callback
+        def handle_started(_hass: HomeAssistant) -> None:
+            self._started = True
+            self._schedule_processing()
+
+        unsubs.append(async_at_started(self.hass, handle_started))
         return unsubs
 
     @callback
     def _schedule_processing(self, *_args: Any) -> None:
-        """Queue a processing pass, unless any task even wants notifications."""
+        """Queue a processing pass, unless no task even wants notifications."""
+        if not self._started:
+            return
         # Skip the whole O(n) pass (and its per-task datetime parsing) when no
         # task has notifications enabled — the common case for most installs.
         if not any(t.notifications_enabled for t in self._store.tasks.values()):
@@ -216,20 +263,37 @@ class NotificationManager:
             return False
 
         domain, service = resolve_notify_service(task.notification_target)
+        entity_id = resolve_notify_entity(self.hass, task.notification_target)
+        if entity_id is not None and not self._entity_available(entity_id):
+            # Home Assistant skips unavailable entities without an error, so
+            # sending now would be recorded as sent. Not a failure to back off
+            # from either: the next pass tries again.
+            _LOGGER.log(
+                logging.WARNING if force else logging.DEBUG,
+                "Not sending the notification for task %s: %s is unavailable",
+                task_id,
+                entity_id,
+            )
+            return False
+
         strings = await self._async_strings()
+        message = self._build_message(strings, task, kind, days_until_due)
+        service_data: dict[str, Any] = {"title": task.title}
+        if entity_id is None:
+            service_data["message"] = message
+            service_data["data"] = self._build_payload(strings, task)
+        else:
+            # Notify entities take text only: no buttons, so the Open URL
+            # goes into the message.
+            service = "send_message"
+            service_data["entity_id"] = entity_id
+            service_data["message"] = "\n\n".join(
+                filter(None, (message, task.notification_url))
+            )
         try:
             async with asyncio.timeout(SEND_TIMEOUT):
                 await self.hass.services.async_call(
-                    domain,
-                    service,
-                    {
-                        "title": task.title,
-                        "message": self._build_message(
-                            strings, task, kind, days_until_due
-                        ),
-                        "data": self._build_payload(strings, task),
-                    },
-                    blocking=True,
+                    domain, service, service_data, blocking=True
                 )
         except _SEND_ERRORS as err:
             # One concise warning per failure day, not a per-minute traceback.
@@ -238,7 +302,7 @@ class NotificationManager:
                     "Failed to send notification for task %s via %s.%s: %s",
                     task_id,
                     domain,
-                    service,
+                    service if entity_id is None else f"{service} ({entity_id})",
                     str(err) or type(err).__name__,  # TimeoutError has no text
                 )
             if not force:
@@ -252,6 +316,12 @@ class NotificationManager:
             last_notification_date=today,
         )
         return True
+
+    def _entity_available(self, entity_id: str) -> bool:
+        """Whether a notify entity is loaded and can be sent to."""
+        state = self.hass.states.get(entity_id)
+        # "unknown" is fine: the state is the time of the last message.
+        return state is not None and state.state != STATE_UNAVAILABLE
 
     def _should_send_now(
         self, task: Task, kind: str | None, now: datetime, today: str
@@ -301,7 +371,11 @@ class NotificationManager:
         )
 
         domain, service = resolve_notify_service(task.notification_target)
-        if domain != "notify" or not service.startswith("mobile_app"):
+        if (
+            domain != "notify"
+            or not service.startswith("mobile_app")
+            or resolve_notify_entity(self.hass, task.notification_target) is not None
+        ):
             return
         try:
             async with asyncio.timeout(SEND_TIMEOUT):

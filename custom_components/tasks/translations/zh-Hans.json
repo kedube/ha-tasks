@@ -39,8 +39,8 @@
       "description": "任务“{title}”监视 `{entity_id}`，但该实体已不存在。在该实体恢复或任务改为监视其他实体之前，此任务不会到期。"
     },
     "missing_notify_service": {
-      "title": "“{title}”的通知服务不存在",
-      "description": "任务“{title}”通过 `{service}` 发送通知，但该服务不可用。在该服务恢复或任务改为使用其他通知服务之前，此任务的通知将会发送失败。"
+      "title": "“{title}”的通知目标不存在",
+      "description": "任务“{title}”通过 `{service}` 发送通知，但没有使用该名称的通知服务或通知实体可用。在其恢复或任务改为使用其他通知目标之前，此任务的通知将会发送失败。"
     }
   },
   "exceptions": {

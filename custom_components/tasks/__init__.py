@@ -153,11 +153,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: TasksConfigEntry) -> boo
     )
     await task_store.async_load()
 
-    # Register Device (shared identity, defined once in const.device_info)
+    # Register Device (shared identity, defined once in const.DEVICE_FIELDS)
     device_registry = dr.async_get(hass)
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
-        **const.device_info(),
+        **const.DEVICE_FIELDS,
     )
 
     data = TasksData(store=task_store)

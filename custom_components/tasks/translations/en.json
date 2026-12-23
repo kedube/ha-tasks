@@ -39,8 +39,8 @@
       "description": "The task \"{title}\" watches `{entity_id}`, but that entity no longer exists. The task cannot come due until the entity returns or the task is updated to watch a different entity."
     },
     "missing_notify_service": {
-      "title": "Notify service for \"{title}\" is missing",
-      "description": "The task \"{title}\" sends notifications via `{service}`, but that service is not available. Notifications for this task will fail until the service returns or the task is updated to use a different notify service."
+      "title": "Notify target for \"{title}\" is missing",
+      "description": "The task \"{title}\" sends notifications via `{service}`, but no notify service or entity with that name is available. Notifications for this task will fail until it returns or the task is updated to use a different notify target."
     }
   },
   "exceptions": {

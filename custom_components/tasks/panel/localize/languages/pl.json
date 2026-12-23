@@ -119,7 +119,7 @@
                         "heading": "Włącz powiadomienia"
                     },
                     "notification_target": {
-                        "heading": "Usługa powiadomień",
+                        "heading": "Cel powiadomień",
                         "helper": "Pozostaw puste, aby użyć notify.notify"
                     },
                     "notify_when": {
@@ -263,7 +263,7 @@
                         "heading": "Włącz powiadomienia"
                     },
                     "notification_target": {
-                        "heading": "Usługa powiadomień",
+                        "heading": "Cel powiadomień",
                         "helper": "Pozostaw puste, aby użyć notify.notify"
                     },
                     "notify_when": {

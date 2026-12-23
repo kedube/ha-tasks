@@ -939,3 +939,23 @@ async def test_runtime_readings_pruned_when_task_removed(hass, setup_entry) -> N
     data.store.delete("tasks_rt")
     await hass.async_block_till_done()
     assert "tasks_rt" not in data.runtime_readings
+
+
+async def test_entities_share_the_registered_device(hass, setup_entry) -> None:
+    """Setup registers one hub device, and every entity attaches to it."""
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.tasks import const
+
+    entry_id = setup_entry.entry_id
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry_id)
+    assert len(devices) == 1
+    device = devices[0]
+    assert device.identifiers == {(const.DOMAIN, const.DEVICE_KEY)}
+    assert (device.name, device.manufacturer) == (const.NAME, const.MANUFACTURER)
+    assert device.sw_version == const.VERSION
+
+    entries = er.async_entries_for_config_entry(er.async_get(hass), entry_id)
+    assert entries
+    assert {entry.device_id for entry in entries} == {device.id}

@@ -39,8 +39,8 @@
       "description": "Zadanie \"{title}\" obserwuje `{entity_id}`, ale ta encja już nie istnieje. Termin zadania nie nadejdzie, dopóki encja nie wróci lub zadanie nie zostanie zaktualizowane, aby obserwować inną encję."
     },
     "missing_notify_service": {
-      "title": "Brak usługi powiadomień dla \"{title}\"",
-      "description": "Zadanie \"{title}\" wysyła powiadomienia przez `{service}`, ale ta usługa jest niedostępna. Powiadomienia dla tego zadania będą kończyć się niepowodzeniem, dopóki usługa nie wróci lub zadanie nie zostanie zaktualizowane, aby używać innej usługi powiadomień."
+      "title": "Brak celu powiadomień dla \"{title}\"",
+      "description": "Zadanie \"{title}\" wysyła powiadomienia przez `{service}`, ale nie ma dostępnej usługi ani encji powiadomień o tej nazwie. Powiadomienia dla tego zadania będą kończyć się niepowodzeniem, dopóki cel nie wróci lub zadanie nie zostanie zaktualizowane, aby używać innego celu powiadomień."
     }
   },
   "exceptions": {

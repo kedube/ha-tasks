@@ -119,7 +119,7 @@
                         "heading": "Enable notifications"
                     },
                     "notification_target": {
-                        "heading": "Notify service",
+                        "heading": "Notify target",
                         "helper": "Leave empty to use notify.notify"
                     },
                     "notify_when": {
@@ -263,7 +263,7 @@
                         "heading": "Enable notifications"
                     },
                     "notification_target": {
-                        "heading": "Notify service",
+                        "heading": "Notify target",
                         "helper": "Leave empty to use notify.notify"
                     },
                     "notify_when": {

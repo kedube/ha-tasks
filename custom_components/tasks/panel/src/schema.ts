@@ -272,6 +272,45 @@ export const descriptionField = (multiline: boolean) => (
     { name: "description", selector: { text: multiline ? { multiline: true } : {} } }
 );
 
+export interface SelectOption {
+    value: string;
+    label: string;
+}
+
+/** The parts of `hass` that name notify targets (`entities` isn't in its type). */
+interface NotifyTargetSource {
+    services?: Record<string, Record<string, unknown>>;
+    states?: Record<string, { attributes: { friendly_name?: string } }>;
+    entities?: Record<string, { platform?: string }>;
+}
+
+// notify.notify is the default for an empty target; send_message is how the
+// backend reaches notify entities, not a target of its own.
+const NON_TARGET_SERVICES = ["notify", "send_message"];
+
+/**
+ * Everything a task can notify: the notify services, and the notify entities
+ * newer integrations (SMTP, for one) create instead. A phone has both; only
+ * its service is listed, because that one supports the notification's buttons.
+ */
+export const notifyTargetOptions = (source: NotifyTargetSource): SelectOption[] => {
+    const services = Object.keys(source.services?.notify ?? {})
+        .filter((service) => !NON_TARGET_SERVICES.includes(service))
+        .map((service) => `notify.${service}`);
+    const hasPhoneServices = services.some((service) => service.startsWith("notify.mobile_app_"));
+    const entities = Object.entries(source.states ?? {}).filter(([entityId]) =>
+        entityId.startsWith("notify.")
+        && !services.includes(entityId)
+        && !(hasPhoneServices && source.entities?.[entityId]?.platform === "mobile_app"));
+    return [
+        ...services.map((service) => ({ value: service, label: service })),
+        ...entities.map(([entityId, state]) => {
+            const name = state.attributes.friendly_name;
+            return { value: entityId, label: name ? `${name} (${entityId})` : entityId };
+        }),
+    ].sort((a, b) => a.label.localeCompare(b.label));
+};
+
 /**
  * Notification settings fields. Collapsed to just the enable toggle until
  * notifications are turned on; the due-soon offset only applies to
@@ -279,7 +318,7 @@ export const descriptionField = (multiline: boolean) => (
  */
 export const notificationFieldList = (
     formData: TaskFormData,
-    notifyServices: string[],
+    notifyTargets: SelectOption[],
     lang: string,
 ): any[] => {
     const toggle = { name: "notifications_enabled", selector: { boolean: {} } };
@@ -293,7 +332,7 @@ export const notificationFieldList = (
                 select: {
                     options: [
                         { value: "", label: localize("common.none", lang) },
-                        ...notifyServices.map((service) => ({ value: service, label: service })),
+                        ...notifyTargets,
                     ],
                     mode: "dropdown",
                     custom_value: true,

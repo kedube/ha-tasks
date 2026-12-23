@@ -4,6 +4,21 @@ Notable changes to Tasks (formerly Home Maintenance). The Unreleased section
 is rotated into a versioned section by the release workflow and becomes the
 Highlights block of the GitHub release notes.
 
+## Unreleased
+
+- New: tasks can notify **notify entities**, such as the ones the SMTP
+  integration creates for each email recipient, not only `notify.*` services.
+  They're listed by name under **Notify target** (formerly **Notify service**).
+  They get plain text, with the Open URL in the message instead of buttons, and
+  if one is unavailable the notification waits until it's back (#48).
+- Fixed: a notification due while Home Assistant was starting could be skipped
+  until the next day, because Tasks tried to send it before the notify target
+  had loaded.
+- Fixed: the notify target list offered `notify.send_message`, which can't work
+  as a target.
+- Fixed: a deprecation warning in the log on recent Home Assistant versions,
+  for something that would have stopped Tasks from loading in 2027.12.
+
 ## 3.3 — 2026-12-22
 
 - New: **Entity state** tasks come due because of another entity, so

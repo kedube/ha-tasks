@@ -119,7 +119,7 @@
                         "heading": "Ativar notificações"
                     },
                     "notification_target": {
-                        "heading": "Serviço de notificação",
+                        "heading": "Destino da notificação",
                         "helper": "Deixe em branco para usar notify.notify"
                     },
                     "notify_when": {
@@ -263,7 +263,7 @@
                         "heading": "Ativar notificações"
                     },
                     "notification_target": {
-                        "heading": "Serviço de notificação",
+                        "heading": "Destino da notificação",
                         "helper": "Deixe em branco para usar notify.notify"
                     },
                     "notify_when": {

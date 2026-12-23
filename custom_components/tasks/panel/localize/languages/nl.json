@@ -119,7 +119,7 @@
                         "heading": "Meldingen inschakelen"
                     },
                     "notification_target": {
-                        "heading": "Meldingsservice",
+                        "heading": "Meldingsdoel",
                         "helper": "Laat leeg om notify.notify te gebruiken"
                     },
                     "notify_when": {
@@ -263,7 +263,7 @@
                         "heading": "Meldingen inschakelen"
                     },
                     "notification_target": {
-                        "heading": "Meldingsservice",
+                        "heading": "Meldingsdoel",
                         "helper": "Laat leeg om notify.notify te gebruiken"
                     },
                     "notify_when": {

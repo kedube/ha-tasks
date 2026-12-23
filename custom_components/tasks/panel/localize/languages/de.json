@@ -119,7 +119,7 @@
                         "heading": "Benachrichtigungen aktivieren"
                     },
                     "notification_target": {
-                        "heading": "Benachrichtigungsdienst",
+                        "heading": "Benachrichtigungsziel",
                         "helper": "Leer lassen, um notify.notify zu verwenden"
                     },
                     "notify_when": {
@@ -263,7 +263,7 @@
                         "heading": "Benachrichtigungen aktivieren"
                     },
                     "notification_target": {
-                        "heading": "Benachrichtigungsdienst",
+                        "heading": "Benachrichtigungsziel",
                         "helper": "Leer lassen, um notify.notify zu verwenden"
                     },
                     "notify_when": {

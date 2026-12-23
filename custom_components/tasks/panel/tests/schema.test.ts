@@ -7,6 +7,7 @@ import {
     emptyTaskFormData,
     hasInvalidLastPerformed,
     monthOptions,
+    notifyTargetOptions,
     taskFormToAddPayload,
     taskFormToUpdates,
     taskToFormData,
@@ -67,6 +68,36 @@ describe('validateTaskForm', () => {
         expect(validateTaskForm(below)).toBe(false);
         expect(validateTaskForm({ ...below, state_value: 0 })).toBe(true);
         expect(validateTaskForm({ ...below, state_value: '-2.5' })).toBe(true);
+    });
+});
+
+describe('notifyTargetOptions', () => {
+    const state = (friendly_name?: string) => ({ attributes: { friendly_name } });
+
+    it('lists notify services and entities, but not send_message', () => {
+        expect(notifyTargetOptions({
+            services: { notify: { notify: {}, send_message: {}, persistent_notification: {} }, light: { turn_on: {} } },
+            states: { 'notify.jane_example_com': state('Mail Jane'), 'notify.plain': state(), 'light.x': state('Lamp') },
+        })).toEqual([
+            { value: 'notify.jane_example_com', label: 'Mail Jane (notify.jane_example_com)' },
+            { value: 'notify.persistent_notification', label: 'notify.persistent_notification' },
+            { value: 'notify.plain', label: 'notify.plain' },
+        ]);
+    });
+
+    it('lists a phone once, as the service that supports buttons', () => {
+        const phone = {
+            services: { notify: { mobile_app_pixel: {} } } as Record<string, Record<string, unknown>>,
+            states: { 'notify.pixel': state('Pixel') },
+            entities: { 'notify.pixel': { platform: 'mobile_app' } },
+        };
+        expect(notifyTargetOptions(phone).map((o) => o.value)).toEqual(['notify.mobile_app_pixel']);
+        expect(notifyTargetOptions({ ...phone, services: {} }).map((o) => o.value)).toEqual(['notify.pixel']);
+    });
+
+    it('lists an entity once when a service shares its name, and copes with no data', () => {
+        expect(notifyTargetOptions({ services: { notify: { mail: {} } }, states: { 'notify.mail': state('Mail') } })).toHaveLength(1);
+        expect(notifyTargetOptions({})).toEqual([]);
     });
 });
 
