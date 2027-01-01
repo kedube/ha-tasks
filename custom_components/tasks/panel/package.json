@@ -12,13 +12,13 @@
   "license": "ISC",
   "devDependencies": {
     "esbuild": "0.28.2",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "dependencies": {
     "@mdi/js": "7.4.47",
     "custom-card-helpers": "2.2.1",
-    "intl-messageformat": "12.2.1",
+    "intl-messageformat": "13.0.0",
     "lit": "3.3.3"
   }
 }
